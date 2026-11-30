@@ -67,7 +67,7 @@ const weightOf = (ind: Indicator, calcType: RatingCalcType): number =>
 const weightOfZato = (ind: Indicator, calcType: RatingCalcType): number =>
   calcType === 'individual' ? (ind.weightZato ?? ind.weight ?? 1) : 1;
 
-/** Ранжирование: лучшее значение = место 1 */
+/** Ранжирование: лучшее значение = место 1 (олимпийский ранг RANK) */
 export function rankValues(values: { id: string; value: number }[], optimum: 'max' | 'min'): Record<string, number> {
   const sorted = [...values].sort((x, y) => (optimum === 'max' ? y.value - x.value : x.value - y.value));
   const ranks: Record<string, number> = {};
@@ -85,6 +85,94 @@ export function rankValues(values: { id: string; value: number }[], optimum: 'ma
   return ranks;
 }
 
+/** Ранжирование: строгий порядковый номер строки ROW_NUMBER (1, 2, 3, 4, 5...) */
+export function rowNumberValues(values: { id: string; value: number }[], optimum: 'max' | 'min'): Record<string, number> {
+  const sorted = [...values].sort((x, y) => {
+    const diff = optimum === 'max' ? y.value - x.value : x.value - y.value;
+    if (diff !== 0) return diff;
+    return x.id.localeCompare(y.id);
+  });
+  const ranks: Record<string, number> = {};
+  sorted.forEach((item, idx) => {
+    ranks[item.id] = idx + 1;
+  });
+  return ranks;
+}
+
+/** Ранжирование: плотный ранг DENSE_RANK (1, 2, 2, 3, 4...) */
+export function denseRankValues(values: { id: string; value: number }[], optimum: 'max' | 'min'): Record<string, number> {
+  const sorted = [...values].sort((x, y) => (optimum === 'max' ? y.value - x.value : x.value - y.value));
+  const ranks: Record<string, number> = {};
+  let prev: number | null = null;
+  let currentDenseRank = 0;
+  sorted.forEach((item) => {
+    if (prev === null || item.value !== prev) {
+      currentDenseRank += 1;
+    }
+    ranks[item.id] = currentDenseRank;
+    prev = item.value;
+  });
+  return ranks;
+}
+
+/** Ранжирование: разбиение на N корзин/групп NTILE(n) */
+export function ntileValues(values: { id: string; value: number }[], numBuckets: number, optimum: 'max' | 'min'): Record<string, number> {
+  if (numBuckets <= 0) numBuckets = 1;
+  const sorted = [...values].sort((x, y) => {
+    const diff = optimum === 'max' ? y.value - x.value : x.value - y.value;
+    if (diff !== 0) return diff;
+    return x.id.localeCompare(y.id);
+  });
+  const total = sorted.length;
+  const ranks: Record<string, number> = {};
+  if (total === 0) return ranks;
+
+  const baseSize = Math.floor(total / numBuckets);
+  const remainder = total % numBuckets;
+
+  let currentIndex = 0;
+  for (let bucket = 1; bucket <= numBuckets; bucket++) {
+    const size = bucket <= remainder ? baseSize + 1 : baseSize;
+    for (let i = 0; i < size && currentIndex < total; i++) {
+      ranks[sorted[currentIndex].id] = bucket;
+      currentIndex++;
+    }
+  }
+  return ranks;
+}
+
+/** Определение функции ранжирования на основе формулы показателя */
+export function resolveRankingByFormula(
+  formula: string | undefined,
+  values: { id: string; value: number }[],
+  optimum: 'max' | 'min' = 'max'
+): Record<string, number> {
+  if (!formula || !formula.trim()) {
+    return rankValues(values, optimum);
+  }
+  const f = formula.trim().toUpperCase();
+
+  // NTILE(n)
+  const ntileMatch = f.match(/NTILE\s*\(\s*(\d+)/i);
+  if (ntileMatch) {
+    const n = parseInt(ntileMatch[1], 10) || 4;
+    return ntileValues(values, n, optimum);
+  }
+
+  // DENSE_RANK
+  if (f.includes('DENSE_RANK')) {
+    return denseRankValues(values, optimum);
+  }
+
+  // ROW_NUMBER
+  if (f.includes('ROW_NUMBER')) {
+    return rowNumberValues(values, optimum);
+  }
+
+  // Стандартный RANK (олимпийский)
+  return rankValues(values, optimum);
+}
+
 /** Полный расчёт рейтинга: только ОМСУ без признака ЗАТО */
 export function computeRating(state: AppState, mode: 'preview' | 'final', opts: RatingOptions = {}): MunRating[] {
   const { calcType = 'base', period = 0 } = opts;
@@ -97,7 +185,7 @@ export function computeRating(state: AppState, mode: 'preview' | 'final', opts: 
       const { value } = pickValue(state, m.id, ind.id, mode, period);
       if (value !== null) vals.push({ id: m.id, value });
     });
-    ranksByInd[ind.id] = rankValues(vals, ind.optimum);
+    ranksByInd[ind.id] = resolveRankingByFormula(ind.ratingFormula, vals, ind.optimum);
   });
 
   const rows: MunRating[] = muns.map((m) => {
@@ -124,7 +212,7 @@ export function computeRating(state: AppState, mode: 'preview' | 'final', opts: 
 
   // итоговое место
   const withScore = rows.filter((r) => r.score !== null).map((r) => ({ id: r.munId, value: r.score as number }));
-  const placeRanks = rankValues(withScore, 'min');
+  const placeRanks = resolveRankingByFormula(state.finalRatingFormula, withScore, 'min');
   rows.forEach((r) => { r.place = r.score !== null ? placeRanks[r.munId] ?? null : null; });
   return rows;
 }
@@ -146,7 +234,7 @@ export function computeZatoRating(state: AppState, mode: 'preview' | 'final', op
       const { value } = pickValue(state, m.id, ind.id, mode, period);
       if (value !== null) vals.push({ id: m.id, value });
     });
-    ranksByInd[ind.id] = rankValues(vals, ind.optimum);
+    ranksByInd[ind.id] = resolveRankingByFormula(ind.ratingFormulaZato || ind.ratingFormula, vals, ind.optimum);
   });
 
   const rows: MunRating[] = zatoMuns.map((m) => {
@@ -172,7 +260,7 @@ export function computeZatoRating(state: AppState, mode: 'preview' | 'final', op
   });
 
   const withScore = rows.filter((r) => r.score !== null).map((r) => ({ id: r.munId, value: r.score as number }));
-  const placeRanks = rankValues(withScore, 'min');
+  const placeRanks = resolveRankingByFormula(state.finalRatingFormulaZato, withScore, 'min');
   rows.forEach((r) => { r.place = r.score !== null ? placeRanks[r.munId] ?? null : null; });
   return rows;
 }

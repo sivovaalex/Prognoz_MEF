@@ -168,6 +168,44 @@ const FORMULA_ELEMENTS: FormulaItem[] = [
     helpText: 'Rank(значение, ряд) — возвращает порядковое место значения',
   },
 
+  // Оконные функции и ранжирование (4)
+  {
+    id: 'row_number',
+    name: 'ROW_NUMBER',
+    description: 'Уникальный сквозной номер строки (1, 2, 3...)',
+    type: 'function',
+    category: 'Оконные функции',
+    insertText: 'ROW_NUMBER()',
+    helpText: 'ROW_NUMBER([порядок]) — присваивает уникальный номер строке от 1 до N без деления мест',
+  },
+  {
+    id: 'rank_sql',
+    name: 'RANK',
+    description: 'Олимпийский ранг: ничья = равный ранг, следующий пропускается (1, 2, 2, 4...)',
+    type: 'function',
+    category: 'Оконные функции',
+    insertText: 'RANK()',
+    helpText: 'RANK([порядок]) — олимпийский ранг: одинаковым значениям одинаковый ранг, следующий пропускается (1, 2, 2, 4...)',
+  },
+  {
+    id: 'dense_rank',
+    name: 'DENSE_RANK',
+    description: 'Плотный ранг: ничья = равный ранг, без пропусков (1, 2, 2, 3, 4...)',
+    type: 'function',
+    category: 'Оконные функции',
+    insertText: 'DENSE_RANK()',
+    helpText: 'DENSE_RANK([порядок]) — плотный ранг: при равенстве значений места одинаковые, следующее место без пропусков (1, 2, 2, 3...)',
+  },
+  {
+    id: 'ntile',
+    name: 'NTILE',
+    description: 'Деление выборки на N равных групп/корзин (квартили 1..4 и т.д.)',
+    type: 'function',
+    category: 'Оконные функции',
+    insertText: 'NTILE(4)',
+    helpText: 'NTILE(N, [порядок]) — делит строки выборки на N примерно равных групп и возвращает номер корзины (1..N)',
+  },
+
   // Рейтинговые надстройки (5)
   {
     id: 'rank_ind',
@@ -469,7 +507,17 @@ export const FormulaEditorModal: React.FC<FormulaEditorModalProps> = ({
       return;
     }
 
-    setValidationResult({ status: 'success', message: '✓ Формула синтаксически корректна. Ошибок не обнаружено.' });
+    // Check NTILE parameters
+    const ntileZero = /\bNTILE\s*\(\s*0\s*\)/i.test(trimmed);
+    if (ntileZero) {
+      setValidationResult({ status: 'error', message: 'Ошибка: параметр функции NTILE(n) должен быть больше 0 (например, NTILE(4) для квартилей)' });
+      return;
+    }
+
+    const hasRankFunc = /\b(ROW_NUMBER|DENSE_RANK|RANK|NTILE)\b/i.test(trimmed);
+    const rankFuncNote = hasRankFunc ? ' (используется оконная функция ранжирования)' : '';
+
+    setValidationResult({ status: 'success', message: `✓ Формула синтаксически корректна${rankFuncNote}. Ошибок не обнаружено.` });
   };
 
   const handleSave = () => {
@@ -593,6 +641,59 @@ export const FormulaEditorModal: React.FC<FormulaEditorModalProps> = ({
                   <span>{copied ? 'Скопировано!' : 'Копировать'}</span>
                 </button>
               </div>
+            </div>
+
+            {/* Quick insert bar */}
+            <div className="flex flex-wrap items-center gap-1.5 py-1 text-xs">
+              <span className="text-[11px] font-semibold text-slate-500 mr-1">Быстрая вставка:</span>
+              <button
+                type="button"
+                onClick={() => insertTextAtCursor('ROW_NUMBER()')}
+                className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 font-mono text-[11px] font-semibold transition-colors cursor-pointer"
+                title="Уникальный номер строки без деления мест (1, 2, 3...)"
+              >
+                + ROW_NUMBER()
+              </button>
+              <button
+                type="button"
+                onClick={() => insertTextAtCursor('RANK()')}
+                className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 font-mono text-[11px] font-semibold transition-colors cursor-pointer"
+                title="Олимпийский ранг (1, 2, 2, 4...)"
+              >
+                + RANK()
+              </button>
+              <button
+                type="button"
+                onClick={() => insertTextAtCursor('DENSE_RANK()')}
+                className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 font-mono text-[11px] font-semibold transition-colors cursor-pointer"
+                title="Плотный ранг без пропусков (1, 2, 2, 3...)"
+              >
+                + DENSE_RANK()
+              </button>
+              <button
+                type="button"
+                onClick={() => insertTextAtCursor('NTILE(4)')}
+                className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 font-mono text-[11px] font-semibold transition-colors cursor-pointer"
+                title="Разбиение на N корзин/квартилей"
+              >
+                + NTILE(4)
+              </button>
+              <button
+                type="button"
+                onClick={() => insertTextAtCursor('СУММ(Ранг_показателя * Вес)')}
+                className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 font-mono text-[11px] font-semibold transition-colors cursor-pointer"
+                title="Агрегация рангов и весов"
+              >
+                + СУММ(...)
+              </button>
+              <button
+                type="button"
+                onClick={() => insertTextAtCursor('If(, , )')}
+                className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300 font-mono text-[11px] font-semibold transition-colors cursor-pointer"
+                title="Условие If"
+              >
+                + If()
+              </button>
             </div>
 
             {/* Code editor box with line numbers */}
