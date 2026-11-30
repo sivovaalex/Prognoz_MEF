@@ -38,7 +38,7 @@ export function dirStats(inds: { id: string }[], values: Record<string, { status
   return { total, filled, approved, pending, returned };
 }
 
-export function OmsuForm({ block, munId: propMunId, onMunIdChange }: { block?: string; munId?: string; onMunIdChange?: (id: string) => void } = {}) {
+export function OmsuForm({ block, munId: propMunId, onMunIdChange, role }: { block?: string; munId?: string; onMunIdChange?: (id: string) => void; role?: string } = {}) {
   const { state, dispatch } = useStore();
   const munId = propMunId || CURRENT_OMSU;
   const isCurrentOmsu = true;
@@ -67,6 +67,8 @@ export function OmsuForm({ block, munId: propMunId, onMunIdChange }: { block?: s
   const currentBlock = block || (state.campaign.module === 'ukaz' ? 'ukaz_main' : state.campaign.module === 'rating' ? 'rating_main' : 'mun');
   const approvers = state.blockSettings[currentBlock]?.approvers || ['omsu', 'cio', 'mef'];
   const hasNote = (state.blockSettings[currentBlock]?.hasNote ?? false) && approvers.includes('omsu');
+  const colConfig = state.blockSettings[currentBlock]?.columnConfig;
+  const isOmsuSuper = colConfig?.superAdmins?.includes('omsu') || role === 'mef' || role === 'admin';
 
   const values = state.omsuValues[munId];
   const fillable = myIndicators.filter((i) => !i.isGroup);
@@ -168,8 +170,8 @@ export function OmsuForm({ block, munId: propMunId, onMunIdChange }: { block?: s
                       leading={(
                         <>
                           <th rowSpan={2} className="text-left p-2 w-12 align-middle">№</th>
-                          <th rowSpan={2} className="text-left p-2 align-middle min-w-[220px]">Показатель</th>
-                          <th rowSpan={2} className="text-left p-2 align-middle">ЦИО</th>
+                          <th rowSpan={2} className="text-left p-2 align-middle min-w-[220px]">Наименование показателя</th>
+                          <th rowSpan={2} className="text-left p-2 align-middle">Ед. изм.</th>
                         </>
                       )}
                       trailing={
@@ -262,7 +264,7 @@ export function OmsuForm({ block, munId: propMunId, onMunIdChange }: { block?: s
                               </Button>
                             </div>
                           </td>
-                          <td className="p-2"><Badge variant="secondary">{state.cios.find((c) => c.id === ind.cioId)?.short}</Badge></td>
+                          <td className="p-2 text-xs text-slate-600 whitespace-nowrap">{ind.unit || '—'}</td>
                           {VALUE_FIELDS.map((f) => {
                             const isForecastField = f.key.startsWith('cons') || f.key.startsWith('base');
                             const isInputField = f.key === 'v2026' || f.key === 'v2025' || isForecastField;
@@ -270,7 +272,7 @@ export function OmsuForm({ block, munId: propMunId, onMunIdChange }: { block?: s
                             const isFormulaLocked = !!cellFormula;
                             const isHardLocked = !!v?.hardLockedFields?.[f.key];
    const isLockedByMef = isHardLocked || !!v?.lockedFields?.[f.key] || (!!v?.lockedByMef && isInputField);
-                            const editable = !closedForMe && !isLockedByMef && !isFormulaLocked && isCurrentOmsu && (v.status === 'not_filled' || v.status === 'draft' || v.status === 'returned');
+                            const editable = isOmsuSuper || (!closedForMe && !isLockedByMef && !isFormulaLocked && isCurrentOmsu && (v.status === 'not_filled' || v.status === 'draft' || v.status === 'returned'));
 
                             return (
                               <td key={f.key} className={`p-1.5 text-center ${fieldTint(f.key)}`}>

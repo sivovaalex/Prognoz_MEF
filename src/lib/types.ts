@@ -303,12 +303,27 @@ export interface MefValue extends IndicatorValues {
 
 export type CampaignStatus = 'draft' | 'scheduled' | 'collecting' | 'completed';
 
+export type ColumnSource = 'omsu' | 'cio' | 'mef';
+
+/** Конфигурация поштучной видимости колонок в рабочих местах и суперадминов */
+export interface WorkspaceColumnConfig {
+  /** Выбранные колонки для Рабочего места ОМСУ (например, ['omsu']) */
+  omsuVisibleCols?: ColumnSource[];
+  /** Выбранные колонки для Рабочего места ЦИО (например, ['omsu', 'cio']) */
+  cioVisibleCols?: ColumnSource[];
+  /** Выбранные колонки для Рабочего места МЭФ (например, ['cio', 'mef']) */
+  mefVisibleCols?: ColumnSource[];
+  /** Роли с признаком суперадмина / супервайзера (право вписывать и согласовывать/утверждать за всех) */
+  superAdmins?: ('omsu' | 'cio' | 'mef')[];
+}
+
 export interface BlockSettings {
   approvers: ('omsu' | 'cio' | 'mef')[];
   reportingPeriods: string[];
   estimatedPeriods: string[];
   forecastPeriods: string[];
   hasNote: boolean;
+  columnConfig?: WorkspaceColumnConfig;
 }
 
 // ===== Пояснительная записка (ПЗ) — подраздел «Муниципальный прогноз» =====

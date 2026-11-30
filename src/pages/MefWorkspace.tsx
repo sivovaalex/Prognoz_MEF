@@ -1,4 +1,4 @@
-import { useState, Fragment, useMemo } from 'react';
+import { useState, useEffect, Fragment, useMemo } from 'react';
 import { useStore } from '@/lib/store';
 import { VALUE_FIELDS, VALUE_GROUPS, getFormulaForField } from '@/lib/types';
 import { EMPTY_TREE_FILTER, chevronParents, visibleTree, type TreeFilter } from '@/lib/indTree';
@@ -33,8 +33,18 @@ function MefWorkspaceNew({ block = 'mun' }: { block?: string }) {
   const { state } = useStore();
   const [treeFilter, setTreeFilter] = useState<TreeFilter>(EMPTY_TREE_FILTER);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const [showOmsu, setShowOmsu] = useState(true);
+  const initialHideOmsu = state.blockSettings[block]?.columnConfig?.mefVisibleCols
+    ? !state.blockSettings[block]?.columnConfig?.mefVisibleCols?.includes('omsu')
+    : false;
+  const [showOmsu, setShowOmsu] = useState(!initialHideOmsu);
   const [closeModalOpen, setCloseModalOpen] = useState(false);
+
+  useEffect(() => {
+    const cols = state.blockSettings[block]?.columnConfig?.mefVisibleCols;
+    if (cols) {
+      setShowOmsu(cols.includes('omsu'));
+    }
+  }, [block, state.blockSettings[block]?.columnConfig?.mefVisibleCols]);
 
   const parents = chevronParents(state.indicators);
   const toggleNode = (id: string) => setCollapsed((p) => ({ ...p, [id]: !p[id] }));
@@ -181,7 +191,13 @@ function MefTerritoryIndicators({
 
   const approvers = state.blockSettings[block]?.approvers || ['omsu', 'cio', 'mef'];
   const hasNote = state.blockSettings[block]?.hasNote || false;
-  const noteColsCount = (showOmsu && approvers.includes('omsu') ? 1 : 0) + (approvers.includes('cio') ? 1 : 0) + (approvers.includes('mef') ? 1 : 0);
+
+  const configuredCols = state.blockSettings[block]?.columnConfig?.mefVisibleCols;
+  const isColOmsu = configuredCols ? configuredCols.includes('omsu') : showOmsu;
+  const isColCio = configuredCols ? configuredCols.includes('cio') : true;
+  const isColMef = configuredCols ? configuredCols.includes('mef') : true;
+  const colSpanPerField = Math.max((isColOmsu ? 1 : 0) + (isColCio ? 1 : 0) + (isColMef ? 1 : 0), 1);
+  const noteColsCount = (isColOmsu && approvers.includes('omsu') ? 1 : 0) + (isColCio && approvers.includes('cio') ? 1 : 0) + (isColMef && approvers.includes('mef') ? 1 : 0);
 
   return (
     <>
@@ -269,7 +285,7 @@ function MefTerritoryIndicators({
               <tr className="border-b text-xs text-muted-foreground">
                 <th rowSpan={3} className="text-left p-2 align-middle min-w-[220px]">Территория / Показатель</th>
                 {VALUE_GROUPS.map((g) => (
-                  <th key={g.key} colSpan={g.span * (showOmsu ? 3 : 2)} className={`text-center p-1.5 border-l border-b ${GROUP_HEAD[g._bg]}`}>
+                  <th key={g.key} colSpan={g.span * colSpanPerField} className={`text-center p-1.5 border-l border-b ${GROUP_HEAD[g._bg]}`}>
                     {g.label}
                   </th>
                 ))}
@@ -281,7 +297,7 @@ function MefTerritoryIndicators({
               </tr>
               <tr className="border-b text-xs text-muted-foreground">
                 {VALUE_FIELDS.map((f) => (
-                  <th key={f.key} colSpan={showOmsu ? 3 : 2} className={`text-center p-1.5 border-l border-b ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/70' : fieldTint(f.key)}`}>
+                  <th key={f.key} colSpan={colSpanPerField} className={`text-center p-1.5 border-l border-b ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/70' : fieldTint(f.key)}`}>
                     {f.label}
                   </th>
                 ))}
@@ -289,16 +305,16 @@ function MefTerritoryIndicators({
               <tr className="border-b text-xs text-muted-foreground">
                 {VALUE_FIELDS.map((f) => (
                   <Fragment key={f.key}>
-                    {showOmsu && <th className={`text-center p-1.5 font-medium border-l ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/70' : fieldTint(f.key)}`}>ОМСУ</th>}
-                    <th className={`text-center p-1.5 font-medium ${!showOmsu ? 'border-l' : ''} ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/70' : fieldTint(f.key)}`}>ЦИО</th>
-                    <th className={`text-center p-1.5 font-medium ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/70' : fieldTint(f.key)}`}>МЭФ</th>
+                    {isColOmsu && <th className={`text-center p-1.5 font-medium border-l ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/70' : fieldTint(f.key)}`} title="Данные муниципальных образований (прогноз)">ОМСУ</th>}
+                    {isColCio && <th className={`text-center p-1.5 font-medium ${!isColOmsu ? 'border-l' : ''} ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/70' : fieldTint(f.key)}`} title="Ведомственные данные (прогноз)">Ведомственные (ЦИО)</th>}
+                    {isColMef && <th className={`text-center p-1.5 font-medium ${!isColOmsu && !isColCio ? 'border-l' : ''} ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/70' : fieldTint(f.key)}`} title="Данные министерства экономики (прогноз)">Минэкономики (МЭФ)</th>}
                   </Fragment>
                 ))}
                 {hasNote && noteColsCount > 0 && (
                   <>
-                    {showOmsu && approvers.includes('omsu') && <th className="text-center p-1.5 font-medium border-l bg-amber-50/50 min-w-[180px]">ОМСУ</th>}
-                    {approvers.includes('cio') && <th className={`text-center p-1.5 font-medium ${!showOmsu || !approvers.includes('omsu') ? 'border-l' : ''} bg-amber-50/50 min-w-[180px]`}>ЦИО</th>}
-                    {approvers.includes('mef') && <th className="text-center p-1.5 font-medium border-l bg-amber-50/50 min-w-[180px]">МЭФ</th>}
+                    {isColOmsu && approvers.includes('omsu') && <th className="text-center p-1.5 font-medium border-l bg-amber-50/50 min-w-[180px]">ОМСУ</th>}
+                    {isColCio && approvers.includes('cio') && <th className={`text-center p-1.5 font-medium ${!isColOmsu || !approvers.includes('omsu') ? 'border-l' : ''} bg-amber-50/50 min-w-[180px]`}>ЦИО</th>}
+                    {isColMef && approvers.includes('mef') && <th className="text-center p-1.5 font-medium border-l bg-amber-50/50 min-w-[180px]">МЭФ</th>}
                   </>
                 )}
               </tr>
@@ -307,7 +323,7 @@ function MefTerritoryIndicators({
               {visible.map((ind: any) => (
                 <Fragment key={ind.id}>
                   <tr className="border-b bg-slate-100">
-                    <td colSpan={1 + VALUE_FIELDS.length * (showOmsu ? 3 : 2) + (hasNote ? noteColsCount : 0)} className="p-2 font-medium">
+                    <td colSpan={1 + VALUE_FIELDS.length * colSpanPerField + (hasNote ? noteColsCount : 0)} className="p-2 font-medium">
                       <div className="flex items-center gap-1" style={{ paddingLeft: `${(ind.level - 1) * 16}px` }}>
                         <TreeToggle hasChildren={parents.has(ind.id)} collapsed={!!collapsed[ind.id]} onToggle={() => toggleNode(ind.id)} />
                         <span>{ind.num} {ind.name} <span className="font-normal text-muted-foreground text-xs ml-2">({ind.unit})</span></span>
@@ -355,7 +371,7 @@ function MefTerritoryIndicators({
 
                           return (
                             <Fragment key={f.key}>
-                              {showOmsu && (
+                              {isColOmsu && (
                                 <td className={`p-1.5 text-center border-l ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/30' : fieldTint(f.key)}`}>
                                   <div className="flex flex-col items-center gap-1">
                                     <CellInput
@@ -429,7 +445,8 @@ function MefTerritoryIndicators({
                                   </div>
                                 </td>
                               )}
-                              <td className={`p-1.5 text-center ${!showOmsu ? 'border-l' : ''} ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/30' : fieldTint(f.key)}`}>
+                              {isColCio && (
+                                <td className={`p-1.5 text-center ${!isColOmsu ? 'border-l' : ''} ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/30' : fieldTint(f.key)}`}>
                                 <div className="flex flex-col items-center gap-1">
                                   <CellInput
                                     disabled={isIndClosed || isFormulaLocked}
@@ -522,28 +539,49 @@ function MefTerritoryIndicators({
                                   )}
                                 </div>
                               </td>
-                            <td className={`p-1.5 text-center ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/30' : fieldTint(f.key)}`}>
+                            )}
+                            {isColMef && (
+                              <td className={`p-1.5 text-center ${!isColOmsu && !isColCio ? 'border-l' : ''} ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/30' : fieldTint(f.key)}`}>
                               <div className="flex flex-col items-center gap-1">
-                                <CellInput
-                                  disabled={isIndClosed || isFormulaLocked}
-                                  className={`h-8 w-[76px] px-1 font-medium ${
-                                    isIndClosed
-                                      ? 'bg-slate-100 text-slate-400 border-slate-300 cursor-not-allowed'
-                                      : isFormulaLocked
-                                      ? 'bg-slate-100 text-slate-600 border-slate-300 cursor-not-allowed font-mono'
-                                      : 'bg-white border-amber-300'
-                                  }`}
-                                  placeholder="—"
-                                  value={mefV[f.key] ?? null}
-                                  onChange={(val) => dispatch({ type: 'MEF_TERR_SET_VALUE', indId: ind.id, cioId, munId: omsu.id, field: f.key, value: val })}
-                                  title={
-                                    isIndClosed
-                                      ? 'Показатель закрыт от ввода и согласования'
-                                      : isFormulaLocked
-                                      ? `Значение рассчитывается по формуле: ${cellFormula}`
-                                      : 'Значение МЭФ (доступно для редактирования МЭФ и Администратором)'
-                                  }
-                                />
+                                {(() => {
+                                  const hasCioDiff = safeV[f.key] != null && mefV[f.key] != null && String(safeV[f.key]) !== String(mefV[f.key]);
+                                  return (
+                                    <div className="relative flex items-center justify-center">
+                                      <CellInput
+                                        disabled={isIndClosed || isFormulaLocked}
+                                        className={`h-8 w-[76px] px-1 font-medium ${
+                                          isIndClosed
+                                            ? 'bg-slate-100 text-slate-400 border-slate-300 cursor-not-allowed'
+                                            : isFormulaLocked
+                                            ? 'bg-slate-100 text-slate-600 border-slate-300 cursor-not-allowed font-mono'
+                                            : hasCioDiff
+                                            ? 'bg-amber-50/50 border-amber-400 text-amber-950 font-semibold'
+                                            : 'bg-white border-amber-300'
+                                        }`}
+                                        placeholder="—"
+                                        value={mefV[f.key] ?? null}
+                                        onChange={(val) => dispatch({ type: 'MEF_TERR_SET_VALUE', indId: ind.id, cioId, munId: omsu.id, field: f.key, value: val })}
+                                        title={
+                                          isIndClosed
+                                            ? 'Показатель закрыт от ввода и согласования'
+                                            : isFormulaLocked
+                                            ? `Значение рассчитывается по формуле: ${cellFormula}`
+                                            : hasCioDiff
+                                            ? `Расхождение с ведомственными данными ЦИО (${safeV[f.key]})`
+                                            : 'Значение МЭФ (доступно для редактирования МЭФ и Администратором)'
+                                        }
+                                      />
+                                      {hasCioDiff && (
+                                        <span
+                                          className="absolute -right-3 top-1 text-amber-600 font-bold text-xs"
+                                          title={`Расхождение с данными ЦИО: у ЦИО [${safeV[f.key]}], у МЭФ [${mefV[f.key]}]`}
+                                        >
+                                          ⚠
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                                 {isIndClosed ? (
                                   <span className="text-[10px] text-red-600 font-medium flex items-center gap-0.5">
                                     <Lock className="w-2.5 h-2.5" /> Закрыт
@@ -579,23 +617,24 @@ function MefTerritoryIndicators({
                                 )}
                               </div>
                             </td>
+                          )}
                           </Fragment>
                         );
                       })}
                         {/* Примечание (последний столбец) */}
                         {hasNote && noteColsCount > 0 && (
                           <>
-                            {showOmsu && approvers.includes('omsu') && (
+                            {isColOmsu && approvers.includes('omsu') && (
                               <td className="p-1.5 text-xs border-l text-slate-700 bg-amber-50/10 align-middle">
                                 {omsuVal?.note || <span className="text-muted-foreground">—</span>}
                               </td>
                             )}
-                            {approvers.includes('cio') && (
-                              <td className={`p-1.5 text-xs ${!showOmsu || !approvers.includes('omsu') ? 'border-l' : ''} text-slate-700 bg-amber-50/10 align-middle`}>
+                            {isColCio && approvers.includes('cio') && (
+                              <td className={`p-1.5 text-xs ${!isColOmsu || !approvers.includes('omsu') ? 'border-l' : ''} text-slate-700 bg-amber-50/10 align-middle`}>
                                 {safeV.note || <span className="text-muted-foreground">—</span>}
                               </td>
                             )}
-                            {approvers.includes('mef') && (
+                            {isColMef && approvers.includes('mef') && (
                               <td className="p-1.5 text-xs border-l text-slate-700 bg-amber-50/10 align-middle min-w-[160px]">
                                 <Input
                                   type="text"

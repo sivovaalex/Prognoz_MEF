@@ -78,7 +78,7 @@ function CioWorkspaceNew({ block = 'mun', cioId: propCioId, onCioChange }: { blo
         </div>
       </div>
 
-      
+
 
       <div className="flex items-center justify-between">
         <h3 className="font-medium text-slate-800">Согласование показателей ОМСУ</h3>
@@ -152,7 +152,15 @@ function CioTerritoryIndicators({ block = 'mun', cioId, myOwnVisible, myFillable
 
   const approvers = state.blockSettings[block]?.approvers || ['omsu', 'cio', 'mef'];
   const hasNote = state.blockSettings[block]?.hasNote || false;
-  const noteColsCount = (approvers.includes('omsu') ? 1 : 0) + (approvers.includes('cio') ? 1 : 0);
+
+  const colConfig = state.blockSettings[block]?.columnConfig;
+  const configuredCols = colConfig?.cioVisibleCols;
+  const isColOmsu = configuredCols ? configuredCols.includes('omsu') : true;
+  const isColCio = configuredCols ? configuredCols.includes('cio') : true;
+  const isColMef = configuredCols ? configuredCols.includes('mef') : false;
+  const colSpanPerField = Math.max((isColOmsu ? 1 : 0) + (isColCio ? 1 : 0) + (isColMef ? 1 : 0), 1);
+  const noteColsCount = (isColOmsu && approvers.includes('omsu') ? 1 : 0) + (isColCio && approvers.includes('cio') ? 1 : 0) + (isColMef && approvers.includes('mef') ? 1 : 0);
+  const isCioSuper = colConfig?.superAdmins?.includes('cio');
 
   return (
     <>
@@ -175,7 +183,7 @@ function CioTerritoryIndicators({ block = 'mun', cioId, myOwnVisible, myFillable
               <tr className="border-b text-xs text-muted-foreground">
                 <th rowSpan={3} className="text-left p-2 align-middle min-w-[220px]">Показатель</th>
                 {VALUE_GROUPS.map((g) => (
-                  <th key={g.key} colSpan={g.span * 2} className={`text-center p-1.5 border-l border-b ${GROUP_HEAD[g._bg]}`}>
+                  <th key={g.key} colSpan={g.span * colSpanPerField} className={`text-center p-1.5 border-l border-b ${GROUP_HEAD[g._bg]}`}>
                     {g.label}
                   </th>
                 ))}
@@ -187,7 +195,7 @@ function CioTerritoryIndicators({ block = 'mun', cioId, myOwnVisible, myFillable
               </tr>
               <tr className="border-b text-xs text-muted-foreground">
                 {VALUE_FIELDS.map((f) => (
-                  <th key={f.key} colSpan={2} className={`text-center p-1.5 border-l border-b ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/70' : fieldTint(f.key)}`}>
+                  <th key={f.key} colSpan={colSpanPerField} className={`text-center p-1.5 border-l border-b ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/70' : fieldTint(f.key)}`}>
                     {f.label}
                   </th>
                 ))}
@@ -195,15 +203,22 @@ function CioTerritoryIndicators({ block = 'mun', cioId, myOwnVisible, myFillable
               <tr className="border-b text-xs text-muted-foreground">
                 {VALUE_FIELDS.map((f) => (
                   <Fragment key={f.key}>
-                    <th className={`text-center p-1.5 font-medium border-l ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/70' : fieldTint(f.key)}`}>ОМСУ</th>
-                    <th className={`text-center p-1.5 font-medium ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/70' : fieldTint(f.key)}`}>ЦИО</th>
-                    
+                    {isColOmsu && (
+                      <th className={`text-center p-1.5 font-medium border-l ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/70' : fieldTint(f.key)}`} title="Данные муниципальных образований (прогноз)">Данные ОМСУ</th>
+                    )}
+                    {isColCio && (
+                      <th className={`text-center p-1.5 font-medium ${!isColOmsu ? 'border-l' : ''} ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/70' : fieldTint(f.key)}`} title="Ведомственные данные (прогноз)">Ведомственные (ЦИО)</th>
+                    )}
+                    {isColMef && (
+                      <th className={`text-center p-1.5 font-medium ${!isColOmsu && !isColCio ? 'border-l' : ''} ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/70' : fieldTint(f.key)}`} title="Данные министерства экономики (прогноз)">Минэкономики (МЭФ)</th>
+                    )}
                   </Fragment>
                 ))}
                 {hasNote && noteColsCount > 0 && (
                   <>
-                    {approvers.includes('omsu') && <th className="text-center p-1.5 font-medium border-l bg-amber-50/50 min-w-[180px]">ОМСУ</th>}
-                    {approvers.includes('cio') && <th className={`text-center p-1.5 font-medium ${!approvers.includes('omsu') ? 'border-l' : ''} bg-amber-50/50 min-w-[180px]`}>ЦИО</th>}
+                    {isColOmsu && approvers.includes('omsu') && <th className="text-center p-1.5 font-medium border-l bg-amber-50/50 min-w-[180px]">ОМСУ</th>}
+                    {isColCio && approvers.includes('cio') && <th className={`text-center p-1.5 font-medium ${!isColOmsu || !approvers.includes('omsu') ? 'border-l' : ''} bg-amber-50/50 min-w-[180px]`}>ЦИО</th>}
+                    {isColMef && approvers.includes('mef') && <th className="text-center p-1.5 font-medium border-l bg-amber-50/50 min-w-[180px]">МЭФ</th>}
                   </>
                 )}
               </tr>
@@ -212,7 +227,7 @@ function CioTerritoryIndicators({ block = 'mun', cioId, myOwnVisible, myFillable
               {myOwnVisible.map((ind: any) => (
                 <Fragment key={ind.id}>
                   <tr className="border-b bg-slate-100">
-                    <td colSpan={1 + VALUE_FIELDS.length * 2 + (hasNote ? noteColsCount : 0)} className="p-2 font-medium">
+                    <td colSpan={1 + VALUE_FIELDS.length * colSpanPerField + (hasNote ? noteColsCount : 0)} className="p-2 font-medium">
                       <div className="flex items-center gap-1" style={{ paddingLeft: `${(ind.level - 1) * 16}px` }}>
                         <TreeToggle
                           hasChildren={parents.has(ind.id)}
@@ -232,6 +247,7 @@ function CioTerritoryIndicators({ block = 'mun', cioId, myOwnVisible, myFillable
                     const activeCio = cioId || CURRENT_CIO;
                     const v = state.cioTerritoryValues[activeCio]?.[ind.id]?.[omsu.id] ?? { ...emptyValueFields(), status: 'not_filled', updatedAt: null };
                     const omsuV = state.omsuValues[omsu.id]?.[ind.id];
+                    const mefV = state.mefTerritoryValues?.[activeCio]?.[ind.id]?.[omsu.id];
 
                     return (
                       <tr key={omsu.id} className="border-b hover:bg-slate-50">
@@ -249,140 +265,150 @@ function CioTerritoryIndicators({ block = 'mun', cioId, myOwnVisible, myFillable
                           return (
                             <Fragment key={f.key}>
                               {/* Столбец ОМСУ */}
-                              <td className={`p-1.5 text-center border-l ${(f.key === 'v2026' || f.key === 'v2025') ? 'bg-amber-50/30' : fieldTint(f.key)}`}>
-                                <div className="flex flex-col items-center justify-center gap-1">
-                                  {isOmsuLocked ? (
-                                    <div className="flex flex-col items-center justify-center gap-0.5">
-                                      <div
-                                        className="flex items-center gap-1 font-semibold text-amber-950 bg-amber-50/90 px-2 py-1 rounded border border-amber-300 shadow-xs"
-                                        title="Значение установлено куратором МЭФ в Рабочем месте МЭФ с автосогласованием"
-                                      >
-                                        <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                        <span>{fmt(omsuV?.[f.key])}</span>
-                                      </div>
-                                      <span className="text-[9px] text-amber-800 font-medium">Зафиксировано МЭФ</span>
-                                    </div>
-                                  ) : (
-                                    <>
-                                      <div className={omsuV?.[f.key] != null && v[f.key] != null && omsuV[f.key] !== v[f.key] ? 'text-red-600 font-bold' : ''}>
-                                        <ValueTip value={omsuV?.[f.key] ?? null} updatedAt={omsuV?.updatedAt ?? null} author={omsuV?.signedBy ?? 'ОМСУ'} />
-                                      </div>
-                                      {(f.key === 'v2026' || f.key === 'v2025') && omsuV && <OmsuStatusBadge status={omsuV.status} />}
-                                      {(f.key === 'v2026' || f.key === 'v2025') && omsuV?.status === 'pending_cio' && (
-                                        <div className="flex gap-1 mt-1">
-                                          <Button size="icon-sm" variant="outline" className="h-6 w-6 text-green-600 hover:text-green-700" onClick={() => dispatch({ type: 'CIO_APPROVE', munId: omsu.id, indId: ind.id, actor: cio.short })} title="Согласовать">
-                                            <CheckCircle2 className="h-3.5 w-3.5" />
-                                          </Button>
-                                          <Button size="icon-sm" variant="outline" className="h-6 w-6 text-red-500 hover:text-red-600" onClick={() => setReturnTarget({ munId: omsu.id, indId: ind.id })} title="Вернуть">
-                                            <Undo2 className="h-3.5 w-3.5" />
-                                          </Button>
+                              {isColOmsu && (
+                                <td className={`p-1.5 text-center border-l ${(f.key === 'v2026' || f.key === 'v2025') ? 'bg-amber-50/30' : fieldTint(f.key)}`}>
+                                  <div className="flex flex-col items-center justify-center gap-1">
+                                    {isOmsuLocked ? (
+                                      <div className="flex flex-col items-center justify-center gap-0.5">
+                                        <div
+                                          className="flex items-center gap-1 font-semibold text-amber-950 bg-amber-50/90 px-2 py-1 rounded border border-amber-300 shadow-xs"
+                                          title="Значение установлено куратором МЭФ в Рабочем месте МЭФ с автосогласованием"
+                                        >
+                                          <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                          <span>{fmt(omsuV?.[f.key])}</span>
                                         </div>
-                                      )}
-                                      {(f.key === 'v2026' || f.key === 'v2025') && omsuV?.status === 'approved' && (
-                                        <div className="flex gap-1 mt-1">
-                                          <Button size="icon-sm" variant="outline" className="h-6 w-6 text-red-500 hover:text-red-600" onClick={() => setReturnTarget({ munId: omsu.id, indId: ind.id })} title="Вернуть">
-                                            <Undo2 className="h-3.5 w-3.5" />
-                                          </Button>
+                                        <span className="text-[9px] text-amber-800 font-medium">Зафиксировано МЭФ</span>
+                                      </div>
+                                    ) : (
+                                      <>
+                                        <div className={omsuV?.[f.key] != null && v[f.key] != null && omsuV[f.key] !== v[f.key] ? 'text-red-600 font-bold' : ''}>
+                                          <ValueTip value={omsuV?.[f.key] ?? null} updatedAt={omsuV?.updatedAt ?? null} author={omsuV?.signedBy ?? 'ОМСУ'} />
                                         </div>
-                                      )}
-                                    </>
-                                  )}
-                                </div>
-                              </td>
+                                        {(f.key === 'v2026' || f.key === 'v2025') && omsuV && <OmsuStatusBadge status={omsuV.status} />}
+                                        {(f.key === 'v2026' || f.key === 'v2025') && omsuV?.status === 'pending_cio' && (
+                                          <div className="flex gap-1 mt-1">
+                                            <Button size="icon-sm" variant="outline" className="h-6 w-6 text-green-600 hover:text-green-700" onClick={() => dispatch({ type: 'CIO_APPROVE', munId: omsu.id, indId: ind.id, actor: cio.short })} title="Согласовать">
+                                              <CheckCircle2 className="h-3.5 w-3.5" />
+                                            </Button>
+                                            <Button size="icon-sm" variant="outline" className="h-6 w-6 text-red-500 hover:text-red-600" onClick={() => setReturnTarget({ munId: omsu.id, indId: ind.id })} title="Вернуть">
+                                              <Undo2 className="h-3.5 w-3.5" />
+                                            </Button>
+                                          </div>
+                                        )}
+                                        {(f.key === 'v2026' || f.key === 'v2025') && omsuV?.status === 'approved' && (
+                                          <div className="flex gap-1 mt-1">
+                                            <Button size="icon-sm" variant="outline" className="h-6 w-6 text-red-500 hover:text-red-600" onClick={() => setReturnTarget({ munId: omsu.id, indId: ind.id })} title="Вернуть">
+                                              <Undo2 className="h-3.5 w-3.5" />
+                                            </Button>
+                                          </div>
+                                        )}
+                                      </>
+                                    )}
+                                  </div>
+                                </td>
+                              )}
                               {/* Столбец ЦИО */}
-                              <td className={`p-1.5 text-center ${(f.key === 'v2026' || f.key === 'v2025') ? 'bg-amber-50/30' : fieldTint(f.key)}`}>
-                                <div className="flex flex-col items-center justify-center gap-1">
-                                  {isIndClosed ? (
-                                    <div className="flex flex-col items-center justify-center gap-0.5">
-                                      <div
-                                        className="flex items-center gap-1 text-xs text-slate-400 bg-slate-100 px-2 py-1 rounded border border-slate-200"
-                                        title="Показатель закрыт от ввода и согласования"
-                                      >
-                                        <Lock className="w-3 h-3 text-slate-400 shrink-0" />
-                                        <span>{fmt(v[f.key])}</span>
-                                      </div>
-                                      <span className="text-[9px] text-slate-400 font-medium">Закрыт</span>
-                                    </div>
-                                  ) : isFormulaLocked ? (
-                                    <div className="flex flex-col items-center justify-center gap-0.5">
-                                      <div
-                                        className="flex items-center gap-1 font-mono text-xs text-slate-700 bg-slate-100 px-1.5 py-1 rounded border border-slate-300 shadow-xs"
-                                        title={`Значение рассчитывается по формуле: ${cellFormula}`}
-                                      >
-                                        <Calculator className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                                        <span>{v[f.key] ?? '—'}</span>
-                                      </div>
-                                      <span className="text-[9px] text-blue-800 font-medium">Формула</span>
-                                    </div>
-                                  ) : isCioLocked ? (
-                                    <div className="flex flex-col items-center justify-center gap-0.5">
-                                      <div
-                                        className="flex items-center gap-1 font-semibold text-blue-950 bg-blue-50/90 px-2 py-1 rounded border border-blue-300 shadow-xs"
-                                        title="Значение установлено куратором МЭФ в Рабочем месте МЭФ с автосогласованием. Редактирование ЦИО заблокировано"
-                                      >
-                                        <Lock className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                                        <span>{v[f.key] ?? '—'}</span>
-                                      </div>
-                                      <span className="text-[9px] text-blue-800 font-medium">{isCioHardLocked ? 'Утверждено МЭФ (нельзя отклонить)' : 'Заблокировано МЭФ'}</span>
-                                    </div>
-                                  ) : isInputField ? (
-                                    <>
-                                      <CellInput
-                                        className="h-8 w-[76px] bg-white font-medium border-amber-300"
-                                        placeholder="—"
-                                        value={v[f.key] ?? null}
-                                        disabled={v.status === 'pending_mef' || v.status === 'approved'}
-                                        onChange={(val) =>
-                                          dispatch({
-                                            type: 'CIO_TERR_SET_VALUE',
-                                            cioId: activeCio,
-                                            indId: ind.id,
-                                            munId: omsu.id,
-                                            field: f.key,
-                                            value: val,
-                                          })
-                                        }
-                                      />
-                                      {(v.status === 'not_filled' || v.status === 'draft' || v.status === 'returned') && v[f.key] !== null && (
-                                        <Button size="sm" variant="outline" className="h-6 text-[10px] px-2 mt-1 border-blue-200 hover:bg-blue-50" onClick={() => setSignTarget({ type: 'terr', indId: ind.id, munId: omsu.id })} title="Отправить в МЭФ">
-                                          <Send className="w-3 h-3 mr-1" /> Отправить
-                                        </Button>
-                                      )}
-                                      {v.status === 'pending_mef' && v[f.key] !== null && (
-                                        <div className="flex flex-col items-center gap-1 mt-1">
-                                          <span className="text-[10px] text-amber-600 leading-tight">На согласовании</span>
-                                          <Button size="sm" variant="outline" className="h-6 text-[10px] px-2" onClick={() => dispatch({ type: 'CIO_TERR_RECALL', cioId: activeCio, indId: ind.id, munId: omsu.id, actor: cio.short })}>
-                                            <Undo2 className="w-3 h-3 mr-1" /> Отозвать
-                                          </Button>
+                              {isColCio && (
+                                <td className={`p-1.5 text-center ${!isColOmsu ? 'border-l' : ''} ${(f.key === 'v2026' || f.key === 'v2025') ? 'bg-amber-50/30' : fieldTint(f.key)}`}>
+                                  <div className="flex flex-col items-center justify-center gap-1">
+                                    {isIndClosed ? (
+                                      <div className="flex flex-col items-center justify-center gap-0.5">
+                                        <div
+                                          className="flex items-center gap-1 text-xs text-slate-400 bg-slate-100 px-2 py-1 rounded border border-slate-200"
+                                          title="Показатель закрыт от ввода и согласования"
+                                        >
+                                          <Lock className="w-3 h-3 text-slate-400 shrink-0" />
+                                          <span>{fmt(v[f.key])}</span>
                                         </div>
-                                      )}
-                                      {v.status === 'approved' && v[f.key] !== null && (
-                                        <span className="text-[10px] text-green-600 flex items-center gap-0.5 mt-1"><Lock className="w-3 h-3"/> Согласовано МЭФ</span>
-                                      )}
-                                    </>
-                                  ) : (
-                                    <ValueTip value={v[f.key] ?? null} updatedAt={v.updatedAt} author="ЦИО" />
-                                  )}
-                                </div>
-                              </td>
+                                        <span className="text-[9px] text-slate-400 font-medium">Закрыт</span>
+                                      </div>
+                                    ) : isFormulaLocked ? (
+                                      <div className="flex flex-col items-center justify-center gap-0.5">
+                                        <div
+                                          className="flex items-center gap-1 font-mono text-xs text-slate-700 bg-slate-100 px-1.5 py-1 rounded border border-slate-300 shadow-xs"
+                                          title={`Значение рассчитывается по формуле: ${cellFormula}`}
+                                        >
+                                          <Calculator className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                          <span>{v[f.key] ?? '—'}</span>
+                                        </div>
+                                        <span className="text-[9px] text-blue-800 font-medium">Формула</span>
+                                      </div>
+                                    ) : isCioLocked ? (
+                                      <div className="flex flex-col items-center justify-center gap-0.5">
+                                        <div
+                                          className="flex items-center gap-1 font-semibold text-blue-950 bg-blue-50/90 px-2 py-1 rounded border border-blue-300 shadow-xs"
+                                          title="Значение установлено куратором МЭФ в Рабочем месте МЭФ с автосогласованием. Редактирование ЦИО заблокировано"
+                                        >
+                                          <Lock className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                          <span>{v[f.key] ?? '—'}</span>
+                                        </div>
+                                        <span className="text-[9px] text-blue-800 font-medium">{isCioHardLocked ? 'Утверждено МЭФ (нельзя отклонить)' : 'Заблокировано МЭФ'}</span>
+                                      </div>
+                                    ) : isInputField ? (
+                                      <>
+                                        <CellInput
+                                          className="h-8 w-[76px] bg-white font-medium border-amber-300"
+                                          placeholder="—"
+                                          value={v[f.key] ?? null}
+                                          disabled={!isCioSuper && (v.status === 'pending_mef' || v.status === 'approved')}
+                                          onChange={(val) =>
+                                            dispatch({
+                                              type: 'CIO_TERR_SET_VALUE',
+                                              cioId: activeCio,
+                                              indId: ind.id,
+                                              munId: omsu.id,
+                                              field: f.key,
+                                              value: val,
+                                            })
+                                          }
+                                        />
+                                        {(v.status === 'not_filled' || v.status === 'draft' || v.status === 'returned') && v[f.key] !== null && (
+                                          <Button size="sm" variant="outline" className="h-6 text-[10px] px-2 mt-1 border-blue-200 hover:bg-blue-50" onClick={() => setSignTarget({ type: 'terr', indId: ind.id, munId: omsu.id })} title="Отправить в МЭФ">
+                                            <Send className="w-3 h-3 mr-1" /> Отправить
+                                          </Button>
+                                        )}
+                                        {v.status === 'pending_mef' && v[f.key] !== null && (
+                                          <div className="flex flex-col items-center gap-1 mt-1">
+                                            <span className="text-[10px] text-amber-600 leading-tight">На согласовании</span>
+                                            <Button size="sm" variant="outline" className="h-6 text-[10px] px-2" onClick={() => dispatch({ type: 'CIO_TERR_RECALL', cioId: activeCio, indId: ind.id, munId: omsu.id, actor: cio.short })}>
+                                              <Undo2 className="w-3 h-3 mr-1" /> Отозвать
+                                            </Button>
+                                          </div>
+                                        )}
+                                        {v.status === 'approved' && v[f.key] !== null && (
+                                          <span className="text-[10px] text-green-600 flex items-center gap-0.5 mt-1"><Lock className="w-3 h-3" /> Согласовано МЭФ</span>
+                                        )}
+                                      </>
+                                    ) : (
+                                      <ValueTip value={v[f.key] ?? null} updatedAt={v.updatedAt} author="ЦИО" />
+                                    )}
+                                  </div>
+                                </td>
+                              )}
+                              {/* Столбец МЭФ */}
+                              {isColMef && (
+                                <td className={`p-1.5 text-center ${!isColOmsu && !isColCio ? 'border-l' : ''} ${(f.key === 'v2026' || f.key === 'v2025') ? 'bg-amber-50/30' : fieldTint(f.key)}`}>
+                                  <ValueTip value={mefV?.[f.key] ?? null} updatedAt={mefV?.updatedAt ?? null} author="МЭФ" />
+                                </td>
+                              )}
                             </Fragment>
                           );
                         })}
                         {hasNote && noteColsCount > 0 && (
                           <>
-                            {approvers.includes('omsu') && (
+                            {isColOmsu && approvers.includes('omsu') && (
                               <td className="p-1.5 text-xs border-l text-slate-700 bg-amber-50/10 align-middle">
                                 {omsuV?.note || <span className="text-muted-foreground">—</span>}
                               </td>
                             )}
-                            {approvers.includes('cio') && (
-                              <td className={`p-1.5 text-xs ${!approvers.includes('omsu') ? 'border-l' : ''} text-slate-700 bg-amber-50/10 align-middle`}>
+                            {isColCio && approvers.includes('cio') && (
+                              <td className={`p-1.5 text-xs ${!isColOmsu || !approvers.includes('omsu') ? 'border-l' : ''} text-slate-700 bg-amber-50/10 align-middle`}>
                                 <Input
                                   type="text"
                                   placeholder="Примечание ЦИО..."
                                   className="h-8 text-xs bg-white min-w-[150px]"
                                   value={v.note || ''}
-                                  disabled={v.status === 'approved'}
+                                  disabled={!isCioSuper && v.status === 'approved'}
                                   onChange={(e) =>
                                     dispatch({
                                       type: 'SET_INDICATOR_NOTE',
@@ -393,6 +419,11 @@ function CioTerritoryIndicators({ block = 'mun', cioId, myOwnVisible, myFillable
                                     })
                                   }
                                 />
+                              </td>
+                            )}
+                            {isColMef && approvers.includes('mef') && (
+                              <td className="p-1.5 text-xs border-l text-slate-700 bg-amber-50/10 align-middle">
+                                {mefV?.note || <span className="text-muted-foreground">—</span>}
                               </td>
                             )}
                           </>
@@ -639,9 +670,9 @@ function CioWorkspaceOld({ block = 'obl', hideOmsuApprove = false }: { block?: s
             />
           ) : (
             <div className="space-y-4">
-              <CioOwnIndicatorsOld 
+              <CioOwnIndicatorsOld
                 block={block}
-                myOwnVisible={myOwnVisible} 
+                myOwnVisible={myOwnVisible}
                 myFillable={myFillable}
                 collapsed={collapsed}
                 toggleNode={toggleNode}
@@ -813,7 +844,7 @@ function CioOwnIndicatorsOld({ block = 'obl', myOwnVisible, myFillable, collapse
                                 </div>
                               )}
                               {(f.key === 'v2026' || f.key === 'v2025') && v.status === 'approved' && v[f.key] !== null && (
-                                <span className="text-[10px] text-green-600 flex items-center gap-0.5 mt-1"><Lock className="w-3 h-3"/> Согласовано</span>
+                                <span className="text-[10px] text-green-600 flex items-center gap-0.5 mt-1"><Lock className="w-3 h-3" /> Согласовано</span>
                               )}
                             </div>
                           )}

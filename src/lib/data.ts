@@ -1066,7 +1066,19 @@ export function buildInitialState(moduleId: string): AppState {
     omsus,
     units: units.map((u, i) => ({ id: `u${i + 1}`, name: u, isActive: true })),
     blockSettings: {
-      mun: { approvers: ['omsu', 'cio', 'mef'], reportingPeriods: [], estimatedPeriods: [], forecastPeriods: [], hasNote: false },
+      mun: {
+        approvers: ['omsu', 'cio', 'mef'],
+        reportingPeriods: [],
+        estimatedPeriods: [],
+        forecastPeriods: [],
+        hasNote: false,
+        columnConfig: {
+          omsuVisibleCols: ['omsu'],
+          cioVisibleCols: ['omsu', 'cio'],
+          mefVisibleCols: ['cio', 'mef'],
+          superAdmins: ['mef'],
+        }
+      },
       obl: { approvers: ['cio', 'mef'], reportingPeriods: [], estimatedPeriods: [], forecastPeriods: [], hasNote: false },
       params: { approvers: ['omsu', 'cio', 'mef'], reportingPeriods: [], estimatedPeriods: [], forecastPeriods: [], hasNote: false },
       rating_main: { approvers: ['omsu', 'cio', 'mef'], reportingPeriods: [], estimatedPeriods: [], forecastPeriods: [], hasNote: false },
