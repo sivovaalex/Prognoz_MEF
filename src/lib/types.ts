@@ -323,6 +323,8 @@ export interface BlockSettings {
   estimatedPeriods: string[];
   forecastPeriods: string[];
   hasNote: boolean;
+  periodType?: 'year' | 'quarter';
+  hasConservativeForecast?: boolean;
   columnConfig?: WorkspaceColumnConfig;
 }
 
@@ -478,7 +480,20 @@ export interface Campaign {
   deadlineCio: string;        // срок согласования ЦИО
   deadlineMef: string;        // срок согласования МЭФ
   launchedAt: string | null;
+  endedAt?: string | null;
+  sliceName?: string;         // наименование среза, напр. "Срез №5 с 19.11.2026"
+  stoppedBy?: 'manual' | 'scheduler' | null;
   precollectLaunchedAt?: string | null;
+}
+
+export interface CollectionHistoryItem {
+  id: string;
+  name: string;
+  slice: string;
+  launchedAt: string;
+  endedAt: string;
+  status: string;
+  initiator: string;
 }
 
 export interface NotificationItem {
@@ -511,6 +526,7 @@ export interface AppState {
   // данные МЭФ в разрезе ОМСУ (цио -> инд -> омсу)
   mefTerritoryValues: Record<string, Record<string, Record<string, MefValue>>>; // cioId -> indId -> omsuId -> value
   history: HistoryItem[];
+  collectionHistory: CollectionHistoryItem[];
   notifications: NotificationItem[];
   ratingMode: 'preview' | 'final';
   finalPublished: boolean;

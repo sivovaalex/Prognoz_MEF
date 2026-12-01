@@ -1,46 +1,26 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useStore } from '@/lib/store';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import { Save, Check, ShieldCheck, Columns, Wand2, RotateCcw } from 'lucide-react';
+import {
+  Check, Columns, Info, Calendar, ChevronRight, ChevronsRight,
+  ChevronLeft, ChevronsLeft, X, Lock,
+} from 'lucide-react';
 import type { WorkspaceColumnConfig, ColumnSource } from '@/lib/types';
 
 const currentYear = new Date().getFullYear();
 const currentQuarter = Math.floor(new Date().getMonth() / 3) + 1;
 
-const repOptions: { value: string; label: string }[] = [];
-for (let y = currentYear - 10; y <= currentYear; y++) {
-  const prefix = y === currentYear ? '[Текущий год]' : `[Текущий год - ${currentYear - y} год]`;
-  repOptions.push({ value: `y${y}`, label: `${prefix} (${y} год)` });
-  for (let q = 1; q <= 4; q++) {
-    if (y === currentYear && q > currentQuarter) break;
-    repOptions.push({ value: `q${q}_${y}`, label: `${prefix} ${q} квартал (${q} квартал ${y} года)` });
-  }
-}
-repOptions.reverse(); // Показываем свежие сверху
-
-const estOptions: { value: string; label: string }[] = [{ value: 'none', label: 'Нет' }];
-for (let y = currentYear - 1; y <= currentYear + 1; y++) {
-  const prefix = y === currentYear ? '[Текущий год]' : y < currentYear ? '[Прошлый год]' : '[Следующий год]';
-  estOptions.push({ value: `y${y}`, label: `${prefix} (${y} год)` });
-  for (let q = 1; q <= 4; q++) {
-    estOptions.push({ value: `q${q}_${y}`, label: `${prefix} ${q} квартал (${q} квартал ${y} года)` });
-  }
-}
-
-const forOptions: { value: string; label: string }[] = [];
-for (let y = currentYear; y <= currentYear + 15; y++) {
-  const prefix = y === currentYear ? '[Текущий год]' : `[Текущий год + ${y - currentYear} год]`;
-  forOptions.push({ value: `y${y}`, label: `${prefix} (${y} год)` });
-  for (let q = 1; q <= 4; q++) {
-    forOptions.push({ value: `q${q}_${y}`, label: `${prefix} ${q} квартал (${q} квартал ${y} года)` });
-  }
-}
+const ALL_ROLES: { id: 'omsu' | 'cio' | 'mef'; label: string }[] = [
+  { id: 'omsu', label: 'ОМСУ' },
+  { id: 'cio', label: 'ЦИО' },
+  { id: 'mef', label: 'МЭФ' },
+];
 
 const ALL_SOURCES: { id: ColumnSource; label: string }[] = [
   { id: 'omsu', label: 'ОМСУ' },
@@ -48,65 +28,166 @@ const ALL_SOURCES: { id: ColumnSource; label: string }[] = [
   { id: 'mef', label: 'МЭФ' },
 ];
 
-interface CollectionFormSettingsProps {
-  block: string;
+function formatPeriodLabel(code: string): string {
+  if (!code || code === 'none') return 'Нет';
+  if (code.startsWith('y')) return `${code.slice(1)} год`;
+  if (code.startsWith('q')) {
+    const [q, y] = code.slice(1).split('_');
+    return `${q} кв. ${y} года`;
+  }
+  return code;
 }
 
-export function CollectionFormSettings({ block }: CollectionFormSettingsProps) {
-  const { state, dispatch } = useStore();
+function formatDateRu(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${dd}.${mm}.${yyyy}`;
+}
 
-  const [settingsForm, setSettingsForm] = useState<('omsu' | 'cio' | 'mef')[]>(['omsu', 'cio', 'mef']);
-  const [settingsRep, setSettingsRep] = useState<string[]>([]);
-  const [settingsEst, setSettingsEst] = useState<string>('none');
-  const [settingsFor, setSettingsFor] = useState<string[]>([]);
-  const [settingsNote, setSettingsNote] = useState<boolean>(false);
-  const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
+interface CollectionFormSettingsProps {
+  block: string;
+  mode?: 'edit' | 'create';
+  onClose?: () => void;
+}
+
+export function CollectionFormSettings({ block, mode = 'edit', onClose }: CollectionFormSettingsProps) {
+  const { state, dispatch } = useStore();
+  const isCreate = mode === 'create';
+  const isCollecting = state.campaign.status === 'collecting';
+  const isReadOnly = !isCreate && isCollecting;
+
+  // Основные сведения сбора
+  const [name, setName] = useState(isCreate ? '' : state.campaign.name);
+  const [startDate, setStartDate] = useState(isCreate ? '2026-12-01T00:00' : (state.campaign.startDate || '2026-11-19T00:00'));
+  const [endDate, setEndDate] = useState(isCreate ? '' : (state.campaign.deadlineMef || '2026-12-20T00:00'));
+
+  // Участники сбора: выбранные (правый список), флажки Ввод/Согласование и Супервайзер
+  const [selectedRoles, setSelectedRoles] = useState<('omsu' | 'cio' | 'mef')[]>(['omsu', 'cio', 'mef']);
+  const [approvers, setApprovers] = useState<('omsu' | 'cio')[]>(['omsu', 'cio']);
+  const [superAdmins, setSuperAdmins] = useState<('omsu' | 'cio' | 'mef')[]>(['mef']);
+  const [highlightedAvail, setHighlightedAvail] = useState<('omsu' | 'cio' | 'mef')[]>([]);
+  const [highlightedSel, setHighlightedSel] = useState<('omsu' | 'cio' | 'mef')[]>([]);
+
+  // Периоды сбора
+  const [periodType, setPeriodType] = useState<'year' | 'quarter'>('year');
+  const [reportingPeriods, setReportingPeriods] = useState<string[]>(['y2023', 'y2024', 'y2025']);
+  const [estimatedPeriod, setEstimatedPeriod] = useState<string>('y2026');
+  const [forecastPeriods, setForecastPeriods] = useState<string[]>(['y2027', 'y2028', 'y2029']);
+  const [hasConservative, setHasConservative] = useState<boolean>(true);
+  const [hasNote, setHasNote] = useState<boolean>(false);
 
   // Поштучный выбор колонок для каждого рабочего места
   const [omsuCols, setOmsuCols] = useState<ColumnSource[]>(['omsu']);
   const [cioCols, setCioCols] = useState<ColumnSource[]>(['omsu', 'cio']);
   const [mefCols, setMefCols] = useState<ColumnSource[]>(['cio', 'mef']);
-  const [superAdmins, setSuperAdmins] = useState<('omsu' | 'cio' | 'mef')[]>(['mef']);
+
+  const [savedSuccess, setSavedSuccess] = useState(false);
 
   useEffect(() => {
     const s = state.blockSettings[block];
-    setSettingsForm(s?.approvers || ['omsu', 'cio', 'mef']);
-    setSettingsRep(s?.reportingPeriods || []);
-    setSettingsEst(s?.estimatedPeriods?.[0] || 'none');
-    setSettingsFor(s?.forecastPeriods || []);
-    setSettingsNote(s?.hasNote || false);
+    if (!isCreate) {
+      setName(state.campaign.name || '');
+      setStartDate(state.campaign.startDate || '2026-11-19T00:00');
+      setEndDate(state.campaign.deadlineMef || '2026-12-20T00:00');
+    } else {
+      setName('');
+      setStartDate('2026-12-01T00:00');
+      setEndDate('');
+    }
 
-    // Колонки и суперадмины
+    const app = s?.approvers || ['omsu', 'cio', 'mef'];
+    const sup = s?.columnConfig?.superAdmins || ['mef'];
+    const unionRoles = Array.from(new Set([...app, ...sup])) as ('omsu' | 'cio' | 'mef')[];
+    setSelectedRoles(unionRoles.length > 0 ? unionRoles : ['omsu', 'cio', 'mef']);
+    setApprovers(app.filter((r): r is 'omsu' | 'cio' => r === 'omsu' || r === 'cio'));
+    setSuperAdmins(sup);
+
+    setPeriodType(s?.periodType || 'year');
+    setReportingPeriods(s?.reportingPeriods?.length ? s.reportingPeriods : ['y2023', 'y2024', 'y2025']);
+    setEstimatedPeriod(s?.estimatedPeriods?.[0] || 'y2026');
+    setForecastPeriods(s?.forecastPeriods?.length ? s.forecastPeriods : ['y2027', 'y2028', 'y2029']);
+    setHasConservative(s?.hasConservativeForecast ?? true);
+    setHasNote(s?.hasNote ?? false);
+
     const cfg = s?.columnConfig;
-    if (cfg?.omsuVisibleCols) setOmsuCols(cfg.omsuVisibleCols);
-    else setOmsuCols(block === 'mun' ? ['omsu'] : ['omsu', 'cio', 'mef']);
-
-    if (cfg?.cioVisibleCols) setCioCols(cfg.cioVisibleCols);
-    else setCioCols(block === 'mun' ? ['omsu', 'cio'] : ['omsu', 'cio', 'mef']);
-
-    if (cfg?.mefVisibleCols) setMefCols(cfg.mefVisibleCols);
-    else setMefCols(block === 'mun' ? ['cio', 'mef'] : ['omsu', 'cio', 'mef']);
-
-    setSuperAdmins(cfg?.superAdmins || ['mef']);
+    setOmsuCols(cfg?.omsuVisibleCols || (block === 'mun' ? ['omsu'] : ['omsu', 'cio', 'mef']));
+    setCioCols(cfg?.cioVisibleCols || (block === 'mun' ? ['omsu', 'cio'] : ['omsu', 'cio', 'mef']));
+    setMefCols(cfg?.mefVisibleCols || (block === 'mun' ? ['cio', 'mef'] : ['omsu', 'cio', 'mef']));
     setSavedSuccess(false);
-  }, [block, state.blockSettings]);
+  }, [block, mode, state.blockSettings, state.campaign.name, state.campaign.startDate, state.campaign.deadlineMef, isCreate]);
 
-  // Применить шаблон «Муниципальный прогноз»
-  const applyMunPreset = () => {
-    setSettingsForm(['omsu', 'cio', 'mef']);
-    setOmsuCols(['omsu']);
-    setCioCols(['omsu', 'cio']);
-    setMefCols(['cio', 'mef']);
-    setSuperAdmins(['mef']);
+  const repOptions = useMemo(() => {
+    const list: { value: string; label: string }[] = [];
+    for (let y = currentYear - 10; y <= currentYear; y++) {
+      if (periodType === 'year') {
+        list.push({ value: `y${y}`, label: `${y} год` });
+      } else {
+        for (let q = 1; q <= 4; q++) {
+          if (y === currentYear && q > currentQuarter) break;
+          list.push({ value: `q${q}_${y}`, label: `${q} кв. ${y} года` });
+        }
+      }
+    }
+    return list.reverse();
+  }, [periodType]);
+
+  const estOptions = useMemo(() => {
+    const list: { value: string; label: string }[] = [{ value: 'none', label: 'Нет' }];
+    for (let y = currentYear - 1; y <= currentYear + 1; y++) {
+      if (periodType === 'year') {
+        list.push({ value: `y${y}`, label: `${y} год` });
+      } else {
+        for (let q = 1; q <= 4; q++) {
+          list.push({ value: `q${q}_${y}`, label: `${q} кв. ${y} года` });
+        }
+      }
+    }
+    return list;
+  }, [periodType]);
+
+  const forOptions = useMemo(() => {
+    const list: { value: string; label: string }[] = [];
+    for (let y = currentYear; y <= currentYear + 10; y++) {
+      if (periodType === 'year') {
+        list.push({ value: `y${y}`, label: `${y} год` });
+      } else {
+        for (let q = 1; q <= 4; q++) {
+          list.push({ value: `q${q}_${y}`, label: `${q} кв. ${y} года` });
+        }
+      }
+    }
+    return list;
+  }, [periodType]);
+
+  const availableRoles = ALL_ROLES.filter((r) => !selectedRoles.includes(r.id));
+
+  const moveRight = () => {
+    if (isReadOnly || highlightedAvail.length === 0) return;
+    setSelectedRoles([...selectedRoles, ...highlightedAvail]);
+    setHighlightedAvail([]);
   };
-
-  // Сбросить к дефолту «все видят всё»
-  const applyDefaultPreset = () => {
-    setSettingsForm(['omsu', 'cio', 'mef']);
-    setOmsuCols(['omsu', 'cio', 'mef']);
-    setCioCols(['omsu', 'cio', 'mef']);
-    setMefCols(['omsu', 'cio', 'mef']);
-    setSuperAdmins(['mef']);
+  const moveAllRight = () => {
+    if (isReadOnly) return;
+    setSelectedRoles(['omsu', 'cio', 'mef']);
+    setHighlightedAvail([]);
+  };
+  const moveLeft = () => {
+    if (isReadOnly || highlightedSel.length === 0) return;
+    setSelectedRoles(selectedRoles.filter((r) => !highlightedSel.includes(r)));
+    setApprovers(approvers.filter((r) => !highlightedSel.includes(r as any)));
+    setSuperAdmins(superAdmins.filter((r) => !highlightedSel.includes(r)));
+    setHighlightedSel([]);
+  };
+  const moveAllLeft = () => {
+    if (isReadOnly) return;
+    setSelectedRoles([]);
+    setApprovers([]);
+    setSuperAdmins([]);
+    setHighlightedSel([]);
   };
 
   const toggleCol = (
@@ -114,15 +195,21 @@ export function CollectionFormSettings({ block }: CollectionFormSettingsProps) {
     setCols: (val: ColumnSource[]) => void,
     id: ColumnSource
   ) => {
+    if (isReadOnly) return;
     if (current.includes(id)) {
-      if (current.length === 1) return; // Минимум 1 колонка должна оставаться
+      if (current.length === 1) return;
       setCols(current.filter((c) => c !== id));
     } else {
       setCols([...current, id]);
     }
   };
 
-  const saveSettings = () => {
+  const handleSave = () => {
+    if (isReadOnly) return;
+    const finalName = name.trim() || 'Новый сбор';
+    const finalApprovers = selectedRoles.filter(
+      (r) => approvers.includes(r as any) || superAdmins.includes(r)
+    );
     const columnConfig: WorkspaceColumnConfig = {
       omsuVisibleCols: omsuCols,
       cioVisibleCols: cioCols,
@@ -130,156 +217,267 @@ export function CollectionFormSettings({ block }: CollectionFormSettingsProps) {
       superAdmins,
     };
 
+    if (isCreate) {
+      dispatch({
+        type: 'CAMPAIGN_CREATE_NEW',
+        name: finalName,
+        startDate,
+        deadlineMef: endDate,
+      });
+    } else {
+      dispatch({
+        type: 'CAMPAIGN_UPDATE_CURRENT',
+        name: finalName,
+        startDate,
+        deadlineMef: endDate,
+      });
+    }
+
     dispatch({
       type: 'UPDATE_BLOCK_SETTINGS',
       block,
-      approvers: settingsForm,
-      reportingPeriods: settingsRep,
-      estimatedPeriods: [settingsEst],
-      forecastPeriods: settingsFor,
-      hasNote: settingsNote,
+      approvers: finalApprovers.length > 0 ? finalApprovers : ['mef'],
+      reportingPeriods,
+      estimatedPeriods: [estimatedPeriod],
+      forecastPeriods,
+      hasNote,
+      periodType,
+      hasConservativeForecast: hasConservative,
       columnConfig,
     });
+
     setSavedSuccess(true);
-    setTimeout(() => {
-      setSavedSuccess(false);
-    }, 3500);
+    setTimeout(() => setSavedSuccess(false), 3000);
+    if (onClose) onClose();
   };
 
-  // Компонент блока мультиселекта колонок
   const renderColumnSelector = (
     title: string,
     cols: ColumnSource[],
     setCols: (val: ColumnSource[]) => void
-  ) => {
-    return (
-      <div className="space-y-2 p-3 bg-white rounded-lg border border-slate-200 shadow-2xs">
-        <span className="font-semibold text-xs text-slate-800">{title}</span>
-        <div className="space-y-1.5 pt-1.5 border-t border-slate-100">
-          {ALL_SOURCES.map((src) => {
-            const isChecked = cols.includes(src.id);
-            return (
-              <label
-                key={src.id}
-                className="flex items-center gap-2 py-1 px-1.5 rounded hover:bg-slate-50 cursor-pointer select-none"
-              >
-                <input
-                  type="checkbox"
-                  checked={isChecked}
-                  onChange={() => toggleCol(cols, setCols, src.id)}
-                  className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                />
-                <span className={`text-xs ${isChecked ? 'font-medium text-slate-900' : 'text-slate-600'}`}>
-                  {src.label}
-                </span>
-              </label>
-            );
-          })}
-        </div>
+  ) => (
+    <div className={`space-y-2 p-3 rounded-lg border border-slate-200 ${isReadOnly ? 'bg-slate-100/70' : 'bg-white'}`}>
+      <span className="font-semibold text-xs text-slate-800">{title}</span>
+      <div className="space-y-1.5 pt-1.5 border-t border-slate-100">
+        {ALL_SOURCES.map((src) => {
+          const isChecked = cols.includes(src.id);
+          return (
+            <label
+              key={src.id}
+              className={`flex items-center gap-2 py-1 px-1.5 rounded select-none ${isReadOnly ? 'cursor-not-allowed opacity-70' : 'hover:bg-slate-50 cursor-pointer'}`}
+            >
+              <input
+                type="checkbox"
+                checked={isChecked}
+                disabled={isReadOnly}
+                onChange={() => toggleCol(cols, setCols, src.id)}
+                className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:cursor-not-allowed"
+              />
+              <span className={`text-xs ${isChecked ? 'font-medium text-slate-900' : 'text-slate-600'}`}>
+                {src.label}
+              </span>
+            </label>
+          );
+        })}
       </div>
-    );
-  };
+    </div>
+  );
+
+  const statusBadge = isCreate ? (
+    <Badge className="bg-blue-100 text-blue-800 border-blue-200 font-medium">Новый сбор</Badge>
+  ) : isCollecting ? (
+    <Badge className="bg-emerald-600 text-white font-medium">В процессе</Badge>
+  ) : (
+    <Badge variant="secondary" className="bg-slate-200 text-slate-700 font-medium">Завершен</Badge>
+  );
 
   return (
-    <Card>
-      <CardHeader className="pb-2 flex flex-row items-center justify-between">
-        <div>
-          <CardTitle className="text-base">Настройки формы сбора и видимости колонок</CardTitle>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Настройка участников, ролей супервайзера и поштучный выбор колонок в рабочих местах
-          </p>
+    <div className="space-y-4 text-sm">
+      {/* Шапка модалки */}
+      <div className="flex items-start justify-between border-b pb-3">
+        <div className="flex items-center gap-3">
+          <div className="h-9 w-9 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-700">
+            <Calendar className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-base font-semibold text-slate-900">
+                {isCreate ? 'Создание нового сбора' : (name || 'Текущий сбор')}
+              </h3>
+              {statusBadge}
+            </div>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Период: {formatDateRu(startDate)} — {formatDateRu(endDate)}
+            </p>
+          </div>
         </div>
+      </div>
+
+      {/* Инфо-плашка о срезе */}
+      <div className="flex items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs text-blue-900">
         <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={applyMunPreset}
-            className="h-8 text-xs font-medium text-blue-700 bg-blue-50/70 border-blue-200 hover:bg-blue-100 cursor-pointer shadow-2xs"
-            title="Применить схему: ОМСУ [1] -> ЦИО [2: ОМСУ+ЦИО] -> МЭФ [2: ЦИО+МЭФ]"
-          >
-            <Wand2 className="h-3.5 w-3.5 mr-1" /> Шаблон: Муниципальный прогноз
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={applyDefaultPreset}
-            className="h-8 text-xs text-slate-600 hover:bg-slate-100 cursor-pointer"
-            title="Все участники видят все 3 колонки"
-          >
-            <RotateCcw className="h-3.5 w-3.5 mr-1" /> Все видят всё
-          </Button>
+          <Info className="h-4 w-4 text-blue-600 shrink-0" />
+          <span>Для сбора будет использован</span>
+          <Badge variant="outline" className="bg-white text-blue-700 border-blue-300 font-medium">
+            {state.campaign.sliceName || 'Срез №5 с 19.11.2026'}
+          </Badge>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-5 text-sm">
-        
-        {/* Участники процесса и режим супервайзера */}
-        <div className="space-y-2 p-3 bg-slate-50/80 rounded-xl border border-slate-200/80">
-          <div className="flex items-center justify-between">
-            <Label className="font-semibold text-slate-800 text-xs uppercase tracking-wide">
-              Участники сбора и права Супервайзера (Суперадмина)
+        {isReadOnly && (
+          <span className="flex items-center gap-1 text-amber-700 font-medium">
+            <Lock className="h-3.5 w-3.5" /> Редактирование заблокировано, пока сбор запущен
+          </span>
+        )}
+      </div>
+
+      {/* Основные сведения */}
+      <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+        <div>
+          <h4 className="font-semibold text-slate-800 text-sm">Основные сведения</h4>
+          <p className="text-xs text-muted-foreground">Наименование и сроки проведения кампании сбора</p>
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs font-medium">
+            <span className="text-red-500">*</span> Наименование сбора:
+          </Label>
+          <Input
+            value={name}
+            disabled={isReadOnly}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Введите наименование сбора..."
+            className={isReadOnly ? 'bg-slate-200/70 text-slate-600' : 'bg-white'}
+          />
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <Label className="text-xs font-medium">
+              <span className="text-red-500">*</span> Дата начала:
             </Label>
-            <span className="text-[11px] text-muted-foreground">
-              Супервайзер имеет постоянное право вписывать и согласовывать за всех
-            </span>
+            <Input
+              type="datetime-local"
+              value={startDate}
+              disabled={isReadOnly}
+              onChange={(e) => setStartDate(e.target.value)}
+              className={isReadOnly ? 'bg-slate-200/70 text-slate-600' : 'bg-white'}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs font-medium">Дата окончания (необязательно):</Label>
+            <Input
+              type="datetime-local"
+              value={endDate}
+              disabled={isReadOnly}
+              onChange={(e) => setEndDate(e.target.value)}
+              className={isReadOnly ? 'bg-slate-200/70 text-slate-600' : 'bg-white'}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Участники сбора (двухпанельный выбор) */}
+      <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+        <div>
+          <h4 className="font-semibold text-slate-800 text-sm">Участники сбора</h4>
+          <p className="text-xs text-muted-foreground">Выбор ролей участников сбора, настройка согласования и супервайзера</p>
+        </div>
+        <div className="grid grid-cols-[1fr_auto_1.2fr] gap-3 items-center">
+          {/* Доступные участники */}
+          <div className="border rounded-lg p-2.5 min-h-[145px] bg-slate-50/40">
+            <div className="text-xs font-semibold text-slate-700 mb-2">Доступные участники</div>
+            <div className="space-y-1">
+              {availableRoles.map((r) => {
+                const active = highlightedAvail.includes(r.id);
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    disabled={isReadOnly}
+                    onClick={() =>
+                      setHighlightedAvail((prev) =>
+                        prev.includes(r.id) ? prev.filter((x) => x !== r.id) : [...prev, r.id]
+                      )
+                    }
+                    className={`w-full text-left px-2 py-1 rounded text-xs transition-colors ${
+                      active ? 'bg-blue-100 text-blue-900 font-medium' : 'hover:bg-slate-100 text-slate-700'
+                    } ${isReadOnly ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+                  >
+                    {r.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs border-collapse">
+          {/* Кнопки переноса */}
+          <div className="flex flex-col gap-1.5">
+            <Button type="button" variant="outline" size="icon" className="h-7 w-7" disabled={isReadOnly || highlightedAvail.length === 0} onClick={moveRight} title="Добавить выбранных">
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+            <Button type="button" variant="outline" size="icon" className="h-7 w-7" disabled={isReadOnly || availableRoles.length === 0} onClick={moveAllRight} title="Добавить всех">
+              <ChevronsRight className="h-3.5 w-3.5" />
+            </Button>
+            <Button type="button" variant="outline" size="icon" className="h-7 w-7" disabled={isReadOnly || highlightedSel.length === 0} onClick={moveLeft} title="Убрать выбранных">
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </Button>
+            <Button type="button" variant="outline" size="icon" className="h-7 w-7" disabled={isReadOnly || selectedRoles.length === 0} onClick={moveAllLeft} title="Убрать всех">
+              <ChevronsLeft className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+
+          {/* Выбранные участники */}
+          <div className="border rounded-lg p-2.5 min-h-[145px] bg-white">
+            <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-600">
-                  <th className="text-left py-1.5 px-2 font-semibold">Роль участника</th>
-                  <th className="text-center py-1.5 px-2 font-semibold">Ввод / Согласование</th>
-                  <th className="text-center py-1.5 px-2 font-semibold">
-                    <span className="inline-flex items-center gap-1 text-blue-700">
-                      <ShieldCheck className="h-3.5 w-3.5" /> Супервайзер (Суперадмин)
-                    </span>
-                  </th>
+                <tr className="text-slate-600 border-b">
+                  <th className="text-left pb-1.5 font-semibold">Выбранные участники</th>
+                  <th className="text-center pb-1.5 font-medium text-[11px] leading-tight">Ввод/<br />Согласование</th>
+                  <th className="text-center pb-1.5 font-medium text-[11px]">Супервайзер</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200/60">
-                {(['omsu', 'cio', 'mef'] as const).map((role) => {
-                  const roleTitle = role === 'omsu' ? 'ОМСУ (Муниципалитеты)' : role === 'cio' ? 'ЦИО (Отраслевые ведомства)' : 'МЭФ (Министерство экономики)';
-                  const isParticipant = settingsForm.includes(role);
-                  const isSuper = superAdmins.includes(role);
-
+              <tbody>
+                {ALL_ROLES.filter((r) => selectedRoles.includes(r.id)).map((r) => {
+                  const isHighlighted = highlightedSel.includes(r.id);
+                  const isApp = r.id !== 'mef' && approvers.includes(r.id);
+                  const isSup = superAdmins.includes(r.id);
                   return (
-                    <tr key={role} className="hover:bg-white/60 transition-colors">
-                      <td className="py-2 px-2 font-medium text-slate-800">
-                        {roleTitle}
+                    <tr key={r.id} className={isHighlighted ? 'bg-blue-50/70' : ''}>
+                      <td className="py-1.5">
+                        <button
+                          type="button"
+                          disabled={isReadOnly}
+                          onClick={() =>
+                            setHighlightedSel((prev) =>
+                              prev.includes(r.id) ? prev.filter((x) => x !== r.id) : [...prev, r.id]
+                            )
+                          }
+                          className={`text-left w-full ${isReadOnly ? 'text-slate-400 cursor-not-allowed' : 'text-slate-800 cursor-pointer font-medium'}`}
+                        >
+                          {r.label}
+                        </button>
                       </td>
-                      <td className="py-2 px-2 text-center">
-                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={isParticipant}
-                            onChange={(e) => {
-                              if (e.target.checked) setSettingsForm([...settingsForm, role]);
-                              else setSettingsForm(settingsForm.filter((r) => r !== role));
-                            }}
-                            className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                          />
-                          <span className="text-[11px] text-slate-600">
-                            {isParticipant ? 'Участвует' : 'Исключён'}
-                          </span>
-                        </label>
+                      <td className="py-1.5 text-center">
+                        <input
+                          type="checkbox"
+                          checked={isApp}
+                          disabled={isReadOnly || r.id === 'mef'}
+                          onChange={(e) => {
+                            if (r.id === 'mef') return;
+                            if (e.target.checked) setApprovers([...approvers, r.id]);
+                            else setApprovers(approvers.filter((x) => x !== r.id));
+                          }}
+                          className="h-4 w-4 rounded border-gray-300 text-blue-600 disabled:opacity-50"
+                        />
                       </td>
-                      <td className="py-2 px-2 text-center">
-                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={isSuper}
-                            onChange={(e) => {
-                              if (e.target.checked) setSuperAdmins([...superAdmins, role]);
-                              else setSuperAdmins(superAdmins.filter((r) => r !== role));
-                            }}
-                            className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                          />
-                          <span className={isSuper ? "text-[11px] font-semibold text-indigo-700" : "text-[11px] text-slate-500"}>
-                            {isSuper ? 'Да (может всё)' : 'Нет'}
-                          </span>
-                        </label>
+                      <td className="py-1.5 text-center">
+                        <input
+                          type="checkbox"
+                          checked={isSup}
+                          disabled={isReadOnly}
+                          onChange={(e) => {
+                            if (e.target.checked) setSuperAdmins([...superAdmins, r.id]);
+                            else setSuperAdmins(superAdmins.filter((x) => x !== r.id));
+                          }}
+                          className="h-4 w-4 rounded border-gray-300 text-blue-600 disabled:opacity-50"
+                        />
                       </td>
                     </tr>
                   );
@@ -288,106 +486,207 @@ export function CollectionFormSettings({ block }: CollectionFormSettingsProps) {
             </table>
           </div>
         </div>
+      </div>
 
-        {/* Конфигурация видимости колонок в рабочих местах через мультиселект */}
-        <div className="space-y-2.5 p-3 bg-slate-50/80 rounded-xl border border-slate-200/80">
-          <div className="flex items-center gap-2">
-            <Columns className="h-4 w-4 text-blue-700" />
-            <Label className="font-semibold text-slate-800 text-xs uppercase tracking-wide">
-              Настройка колонок в рабочих местах
-            </Label>
-          </div>
+      {/* Периоды сбора */}
+      <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+        <div>
+          <h4 className="font-semibold text-slate-800 text-sm">Периоды сбора</h4>
+          <p className="text-xs text-muted-foreground">Настройка отчетных, оценочных и прогнозных периодов</p>
+        </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {renderColumnSelector('1. Рабочее место ОМСУ', omsuCols, setOmsuCols)}
-            {renderColumnSelector('2. Рабочее место ЦИО', cioCols, setCioCols)}
-            {renderColumnSelector('3. Рабочее место МЭФ', mefCols, setMefCols)}
+        {/* Тип периодов */}
+        <div className="space-y-1">
+          <Label className="text-xs font-medium">
+            <span className="text-red-500">*</span> Тип периодов:
+          </Label>
+          <div className="inline-flex rounded-md border border-slate-200 p-0.5 bg-slate-50">
+            <button
+              type="button"
+              disabled={isReadOnly}
+              onClick={() => setPeriodType('year')}
+              className={`px-3 py-1 text-xs rounded transition-colors ${
+                periodType === 'year'
+                  ? 'bg-[#1e3a8a] text-white font-medium'
+                  : 'text-slate-600 hover:text-slate-900'
+              } ${isReadOnly ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+            >
+              Год.
+            </button>
+            <button
+              type="button"
+              disabled={isReadOnly}
+              onClick={() => setPeriodType('quarter')}
+              className={`px-3 py-1 text-xs rounded transition-colors ${
+                periodType === 'quarter'
+                  ? 'bg-[#1e3a8a] text-white font-medium'
+                  : 'text-slate-600 hover:text-slate-900'
+              } ${isReadOnly ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+            >
+              Квартал.
+            </button>
           </div>
         </div>
 
-        {/* Отчётные периоды */}
-        <div className="space-y-1.5">
-          <Label className="font-medium text-slate-700">Отчётные периоды</Label>
-          <select
-            multiple
-            className="w-full h-24 p-2 text-xs border rounded-md focus:ring-1 focus:ring-blue-500 bg-white"
-            value={settingsRep}
-            onChange={(e) => setSettingsRep(Array.from(e.target.selectedOptions).map((o) => o.value))}
-          >
-            {repOptions.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
+        {/* Отчетные периоды */}
+        <div className="space-y-1">
+          <Label className="text-xs font-medium">Отчетные периоды:</Label>
+          <div className={`flex flex-wrap items-center gap-1.5 min-h-[38px] p-1.5 rounded-md border ${isReadOnly ? 'bg-slate-200/60 border-slate-200' : 'bg-white border-slate-200'}`}>
+            {reportingPeriods.map((p) => (
+              <Badge key={p} variant="secondary" className="bg-blue-100 text-blue-800 border-blue-200 font-normal gap-1">
+                {formatPeriodLabel(p)}
+                {!isReadOnly && (
+                  <button
+                    type="button"
+                    onClick={() => setReportingPeriods(reportingPeriods.filter((x) => x !== p))}
+                    className="hover:text-blue-950 cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </Badge>
             ))}
-          </select>
-          <p className="text-[10px] text-muted-foreground">Зажмите Ctrl (или Cmd) для выбора нескольких элементов</p>
+            {!isReadOnly && (
+              <select
+                value=""
+                onChange={(e) => {
+                  if (e.target.value && !reportingPeriods.includes(e.target.value)) {
+                    setReportingPeriods([...reportingPeriods, e.target.value]);
+                  }
+                }}
+                className="text-xs text-slate-500 bg-transparent outline-none cursor-pointer ml-auto"
+              >
+                <option value="">+ Добавить</option>
+                {repOptions.filter((o) => !reportingPeriods.includes(o.value)).map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            )}
+          </div>
         </div>
 
-        {/* Оценочные периоды */}
-        <div className="space-y-1.5">
-          <Label className="font-medium text-slate-700">Оценочные периоды</Label>
-          <Select value={settingsEst} onValueChange={setSettingsEst}>
-            <SelectTrigger className="h-9">
+        {/* Оценочный период */}
+        <div className="space-y-1">
+          <Label className="text-xs font-medium">
+            <span className="text-red-500">*</span> Оценочный период:
+          </Label>
+          <Select value={estimatedPeriod} onValueChange={setEstimatedPeriod} disabled={isReadOnly}>
+            <SelectTrigger className={`h-9 text-xs ${isReadOnly ? 'bg-slate-200/60' : 'bg-white'}`}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="max-h-60">
               {estOptions.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
+                <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
 
         {/* Прогнозные периоды */}
-        <div className="space-y-1.5">
-          <Label className="font-medium text-slate-700">Прогнозные периоды</Label>
-          <select
-            multiple
-            className="w-full h-24 p-2 text-xs border rounded-md focus:ring-1 focus:ring-blue-500 bg-white"
-            value={settingsFor}
-            onChange={(e) => setSettingsFor(Array.from(e.target.selectedOptions).map((o) => o.value))}
-          >
-            {forOptions.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
+        <div className="space-y-1">
+          <Label className="text-xs font-medium">Прогнозные периоды:</Label>
+          <div className={`flex flex-wrap items-center gap-1.5 min-h-[38px] p-1.5 rounded-md border ${isReadOnly ? 'bg-slate-200/60 border-slate-200' : 'bg-white border-slate-200'}`}>
+            {forecastPeriods.map((p) => (
+              <Badge key={p} variant="secondary" className="bg-blue-100 text-blue-800 border-blue-200 font-normal gap-1">
+                {formatPeriodLabel(p)}
+                {!isReadOnly && (
+                  <button
+                    type="button"
+                    onClick={() => setForecastPeriods(forecastPeriods.filter((x) => x !== p))}
+                    className="hover:text-blue-950 cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </Badge>
             ))}
-          </select>
-          <p className="text-[10px] text-muted-foreground">Зажмите Ctrl (или Cmd) для выбора нескольких элементов</p>
+            {!isReadOnly && (
+              <select
+                value=""
+                onChange={(e) => {
+                  if (e.target.value && !forecastPeriods.includes(e.target.value)) {
+                    setForecastPeriods([...forecastPeriods, e.target.value]);
+                  }
+                }}
+                className="text-xs text-slate-500 bg-transparent outline-none cursor-pointer ml-auto"
+              >
+                <option value="">+ Добавить</option>
+                {forOptions.filter((o) => !forecastPeriods.includes(o.value)).map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            )}
+          </div>
         </div>
 
-        {/* Примечание */}
-        <div className="space-y-1 pt-2 border-t">
-          <label className="flex items-center gap-2 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              id={`setting-note-${block}`}
-              className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-              checked={settingsNote}
-              onChange={(e) => setSettingsNote(e.target.checked)}
-            />
-            <span className="text-sm font-medium leading-none">Добавить поле Примечание</span>
-            <span className="text-xs text-muted-foreground font-normal">(необязательно)</span>
-          </label>
-          <p className="text-[11px] text-muted-foreground ml-6">
-            Добавляет поле «Примечание» для показателя в таблицу
-          </p>
+        {/* Столбец консервативного прогноза */}
+        <label className={`flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 select-none ${isReadOnly ? 'bg-slate-100/70 cursor-not-allowed opacity-70' : 'bg-slate-50/40 cursor-pointer'}`}>
+          <input
+            type="checkbox"
+            checked={hasConservative}
+            disabled={isReadOnly}
+            onChange={(e) => setHasConservative(e.target.checked)}
+            className="h-4 w-4 rounded border-gray-300 text-blue-600"
+          />
+          <span className="text-xs font-medium text-slate-800">Столбец консервативного прогноза</span>
+        </label>
+      </div>
+
+      {/* Настройка колонок в рабочих местах (сохранённый блок) */}
+      <div className="space-y-2.5 p-4 bg-slate-50/80 rounded-xl border border-slate-200">
+        <div className="flex items-center gap-2">
+          <Columns className="h-4 w-4 text-blue-700" />
+          <Label className="font-semibold text-slate-800 text-xs uppercase tracking-wide">
+            Настройка колонок в рабочих местах
+          </Label>
         </div>
 
-        {/* Кнопка сохранения */}
-        <div className="flex items-center gap-3 pt-2">
-          <Button onClick={saveSettings} className="bg-[#1e5c8f] hover:bg-[#1e5c8f]/90 text-white cursor-pointer shadow-xs">
-            <Save className="h-4 w-4 mr-1.5" /> Сохранить настройки
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {renderColumnSelector('1. Рабочее место ОМСУ', omsuCols, setOmsuCols)}
+          {renderColumnSelector('2. Рабочее место ЦИО', cioCols, setCioCols)}
+          {renderColumnSelector('3. Рабочее место МЭФ', mefCols, setMefCols)}
+        </div>
+      </div>
+
+      {/* Дополнительные параметры */}
+      <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+        <div>
+          <h4 className="font-semibold text-slate-800 text-sm">Дополнительные параметры</h4>
+          <p className="text-xs text-muted-foreground">Настройка отображения колонок в таблице сбора данных</p>
+        </div>
+        <label className={`flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 select-none ${isReadOnly ? 'bg-slate-100/70 cursor-not-allowed opacity-70' : 'bg-slate-50/40 cursor-pointer'}`}>
+          <input
+            type="checkbox"
+            checked={hasNote}
+            disabled={isReadOnly}
+            onChange={(e) => setHasNote(e.target.checked)}
+            className="h-4 w-4 rounded border-gray-300 text-blue-600"
+          />
+          <span className="text-xs font-medium text-slate-800">Добавить поле Примечание</span>
+        </label>
+      </div>
+
+      {/* Футер с кнопками */}
+      <div className="flex items-center justify-end gap-2 pt-2 border-t">
+        {savedSuccess && (
+          <Badge className="bg-green-100 text-green-800 border-green-200 mr-auto">
+            <Check className="h-3.5 w-3.5 mr-1" /> Настройки сохранены
+          </Badge>
+        )}
+        <Button
+          type="button"
+          onClick={handleSave}
+          disabled={isReadOnly}
+          className="bg-[#1e3a8a] hover:bg-[#1e3a8a]/90 text-white disabled:opacity-40"
+        >
+          Сохранить
+        </Button>
+        {onClose && (
+          <Button type="button" variant="outline" onClick={onClose}>
+            Отмена
           </Button>
-          {savedSuccess && (
-            <Badge className="bg-green-100 text-green-800 border-green-200">
-              <Check className="h-3.5 w-3.5 mr-1" /> Настройки сохранены
-            </Badge>
-          )}
-        </div>
-      </CardContent>
-    </Card>
+        )}
+      </div>
+    </div>
   );
 }

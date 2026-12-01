@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useReducer } from 'react';
+import React, { createContext, useContext, useReducer, useEffect } from 'react';
 import { VALUE_FIELDS, emptyValueFields, deriveNoteStatus, isNoteCellFilled } from './types';
 import type { AppState, Indicator, Direction, RoleId, ValueFieldKey, NoteTemplate, NoteOmsuData, NoteCellStatus, CellValue } from './types';
 import { buildInitialState } from './data';
@@ -68,7 +68,10 @@ export type Action =
       actor: string;
     }
   | { type: 'CAMPAIGN_LAUNCH' }
-  | { type: 'CAMPAIGN_STOP' }
+  | { type: 'CAMPAIGN_STOP'; stoppedBy?: 'manual' | 'scheduler' }
+  | { type: 'CAMPAIGN_UPDATE_CURRENT'; name: string; startDate: string | null; deadlineMef: string }
+  | { type: 'CAMPAIGN_CREATE_NEW'; name: string; startDate: string | null; deadlineMef: string; sliceName?: string }
+  | { type: 'CAMPAIGN_DELETE_CURRENT' }
   | { type: 'SET_RATING_MODE'; mode: 'preview' | 'final' }
   | { type: 'SET_FINAL_RATING_FORMULA'; formula: string }
   | { type: 'SET_FINAL_RATING_FORMULA_ZATO'; formula: string }
@@ -84,7 +87,7 @@ export type Action =
   | { type: 'ADD_DICT_ITEM'; dict: 'cios' | 'omsus' | 'units'; item: any }
   | { type: 'UPDATE_DICT_ITEM'; dict: 'cios' | 'omsus' | 'units'; item: any }
   | { type: 'TOGGLE_DICT_ITEM'; dict: 'cios' | 'omsus' | 'units'; id: string }
-  | { type: 'UPDATE_BLOCK_SETTINGS'; block: string; approvers: ('omsu' | 'cio' | 'mef')[]; reportingPeriods: string[]; estimatedPeriods: string[]; forecastPeriods: string[]; hasNote: boolean; columnConfig?: import('./types').WorkspaceColumnConfig; }
+  | { type: 'UPDATE_BLOCK_SETTINGS'; block: string; approvers: ('omsu' | 'cio' | 'mef')[]; reportingPeriods: string[]; estimatedPeriods: string[]; forecastPeriods: string[]; hasNote: boolean; periodType?: 'year' | 'quarter'; hasConservativeForecast?: boolean; columnConfig?: import('./types').WorkspaceColumnConfig; }
   | { type: 'CIO_TERR_SET_VALUE'; cioId: string; indId: string; munId: string; field: ValueFieldKey; value: CellValue }
   | { type: 'CIO_TERR_SIGN'; cioId: string; indId: string; munId: string; actor: string }
   | { type: 'CIO_TERR_RECALL'; cioId: string; indId: string; munId: string; actor: string }
@@ -1059,19 +1062,82 @@ function reducer(state: AppState, a: Action): AppState {
         ...state,
         finalPublished: false,
         ratingMode: 'preview',
-        campaign: { ...state.campaign, status: 'collecting', launchedAt: now() },
+        campaign: { ...state.campaign, status: 'collecting', launchedAt: now(), endedAt: null, stoppedBy: null },
         notifications: [...state.notifications, { id: ++notifId, at: now(), text: `Начат сбор данных «${state.campaign.name} — ${state.campaign.period}». Предварительный отчёт формируется автоматически по мере занесения данных`, forRoles: ['omsu', 'cio', 'mef'] }],
         history: [...state.history, { at: now(), actor: 'КФ (автоматически)', action: 'Разосланы уведомления и формы ОМСУ и ЦИО' }],
       };
-    case 'CAMPAIGN_STOP':
+    case 'CAMPAIGN_STOP': {
+      const stopTime = now();
+      const stopper = a.stoppedBy === 'scheduler' ? 'Шедулер' : 'Куратор МЭФ';
+      const newHistItem = {
+        id: `ch_${Date.now()}`,
+        name: state.campaign.name || 'Сбор',
+        slice: state.campaign.sliceName || 'Срез №5 с 19.11.2026',
+        launchedAt: state.campaign.launchedAt || stopTime,
+        endedAt: stopTime,
+        status: 'Завершен',
+        initiator: stopper,
+      };
       return {
         ...state,
-        campaign: { ...state.campaign, status: 'completed' },
+        campaign: { ...state.campaign, status: 'completed', endedAt: stopTime, stoppedBy: a.stoppedBy || 'manual' },
         finalPublished: true,
         ratingMode: 'final',
-        notifications: [...state.notifications, { id: ++notifId, at: now(), text: `Кампания сбора «${state.campaign.name} — ${state.campaign.period}» завершена. Итоговый отчёт сформирован автоматически`, forRoles: ['omsu', 'cio', 'mef'] }],
-        history: [...state.history, { at: now(), actor: 'Куратор МЭФ', action: 'Завершена кампания сбора, автоматически сформирован итоговый отчёт' }],
+        collectionHistory: [newHistItem, ...(state.collectionHistory || [])],
+        notifications: [...state.notifications, { id: ++notifId, at: stopTime, text: `Кампания сбора «${state.campaign.name}» завершена (${stopper}). Итоговый отчёт сформирован автоматически`, forRoles: ['omsu', 'cio', 'mef'] }],
+        history: [...state.history, { at: stopTime, actor: stopper, action: 'Завершена кампания сбора, автоматически сформирован итоговый отчёт' }],
       };
+    }
+    case 'CAMPAIGN_UPDATE_CURRENT': {
+      if (state.campaign.status === 'collecting') return state;
+      return {
+        ...state,
+        campaign: {
+          ...state.campaign,
+          name: a.name,
+          startDate: a.startDate,
+          deadlineMef: a.deadlineMef,
+        },
+        history: [...state.history, { at: now(), actor: 'Куратор МЭФ', action: `Обновлены параметры сбора «${a.name}»` }],
+      };
+    }
+    case 'CAMPAIGN_CREATE_NEW': {
+      if (state.campaign.status === 'collecting') return state;
+      return {
+        ...state,
+        finalPublished: false,
+        ratingMode: 'preview',
+        campaign: {
+          ...state.campaign,
+          name: a.name,
+          status: 'draft',
+          startDate: a.startDate,
+          deadlineMef: a.deadlineMef,
+          sliceName: a.sliceName || state.campaign.sliceName || 'Срез №5 с 19.11.2026',
+          launchedAt: null,
+          endedAt: null,
+          stoppedBy: null,
+        },
+        history: [...state.history, { at: now(), actor: 'Куратор МЭФ', action: `Создан новый сбор «${a.name}»` }],
+      };
+    }
+    case 'CAMPAIGN_DELETE_CURRENT': {
+      if (state.campaign.status === 'collecting') return state;
+      return {
+        ...state,
+        campaign: {
+          ...state.campaign,
+          name: 'Новый сбор',
+          status: 'draft',
+          startDate: null,
+          deadlineMef: '',
+          launchedAt: null,
+          endedAt: null,
+          stoppedBy: null,
+        },
+        history: [...state.history, { at: now(), actor: 'Куратор МЭФ', action: 'Текущий сбор удалён' }],
+      };
+    }
     case 'SET_RATING_MODE':
       return { ...state, ratingMode: a.mode };
     case 'SET_FINAL_RATING_FORMULA':
@@ -1207,6 +1273,7 @@ function reducer(state: AppState, a: Action): AppState {
         ),
       };
     case 'UPDATE_BLOCK_SETTINGS':
+      if (state.campaign.status === 'collecting') return state;
       return {
         ...state,
         blockSettings: {
@@ -1217,6 +1284,8 @@ function reducer(state: AppState, a: Action): AppState {
             estimatedPeriods: a.estimatedPeriods,
             forecastPeriods: a.forecastPeriods,
             hasNote: a.hasNote,
+            periodType: a.periodType ?? state.blockSettings[a.block]?.periodType ?? 'year',
+            hasConservativeForecast: a.hasConservativeForecast ?? state.blockSettings[a.block]?.hasConservativeForecast ?? true,
             columnConfig: a.columnConfig,
           },
         },
@@ -1722,6 +1791,21 @@ const StoreCtx = createContext<{ state: AppState; dispatch: React.Dispatch<Actio
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(reducer, buildInitialState('ser'));
+
+  // Шедулер: автоматическая остановка сбора при наступлении даты окончания
+  useEffect(() => {
+    if (state.campaign.status !== 'collecting' || !state.campaign.deadlineMef) return;
+    const checkDeadline = () => {
+      const deadline = new Date(state.campaign.deadlineMef);
+      if (!isNaN(deadline.getTime()) && Date.now() >= deadline.getTime()) {
+        dispatch({ type: 'CAMPAIGN_STOP', stoppedBy: 'scheduler' });
+      }
+    };
+    checkDeadline();
+    const timer = setInterval(checkDeadline, 10000);
+    return () => clearInterval(timer);
+  }, [state.campaign.status, state.campaign.deadlineMef]);
+
   return <StoreCtx.Provider value={{ state, dispatch }}>{children}</StoreCtx.Provider>;
 }
 
