@@ -58,16 +58,16 @@ export type Action =
   | { type: 'MEF_UNLOCK_CIO_OWN_VALUE'; cioIndId: string; cioId: string; field?: ValueFieldKey }
   | { type: 'CAMPAIGN_SCHEDULE'; startDate: string; deadlineOmsu: string; deadlineCio: string; deadlineMef: string; period?: string }
   | {
-      type: 'MASS_INDICATOR_LOCK';
-      source: 'omsu' | 'cio';
-      indId: string;
-      fieldKeys: ValueFieldKey[];
-      munId?: string;
-      cioId?: string;
-      action: 'hard_approve' | 'approve' | 'cancel';
-      actor: string;
-    }
-  | { type: 'CAMPAIGN_LAUNCH' }
+    type: 'MASS_INDICATOR_LOCK';
+    source: 'omsu' | 'cio';
+    indId: string;
+    fieldKeys: ValueFieldKey[];
+    munId?: string;
+    cioId?: string;
+    action: 'hard_approve' | 'approve' | 'cancel';
+    actor: string;
+  }
+  | { type: 'CAMPAIGN_LAUNCH'; launchedBy?: 'manual' | 'scheduler' }
   | { type: 'CAMPAIGN_STOP'; stoppedBy?: 'manual' | 'scheduler' }
   | { type: 'CAMPAIGN_UPDATE_CURRENT'; name: string; startDate: string | null; deadlineMef: string }
   | { type: 'CAMPAIGN_CREATE_NEW'; name: string; startDate: string | null; deadlineMef: string; sliceName?: string }
@@ -156,7 +156,7 @@ function reducer(state: AppState, a: Action): AppState {
       const cur = state.omsuValues[a.munId][a.indId];
       if (cur.status === 'approved' || cur.status === 'pending_cio' || cur.lockedFields?.[a.field]) return state;
       const next = { ...cur, [a.field]: a.value, updatedAt: now(), comment: undefined };
-      
+
       if (a.field === 'v2026') {
         if (typeof a.value === 'number') {
           const calc = calcForecasts(a.value);
@@ -176,7 +176,7 @@ function reducer(state: AppState, a: Action): AppState {
           Object.assign(next, toClear);
         }
       }
-      
+
       next.status = hasAnyValue(next) ? 'draft' : 'not_filled';
       return {
         ...state,
@@ -256,7 +256,7 @@ function reducer(state: AppState, a: Action): AppState {
       if (cur && (cur.status === 'approved' || cur.status === 'pending_mef' || cur.lockedFields?.[a.field])) return state;
       const base0 = cur ?? { ...emptyValueFields(), status: 'not_filled' as const, updatedAt: null };
       const next = { ...base0, [a.field]: a.value, updatedAt: now(), comment: undefined };
-      
+
       if (a.field === 'v2026') {
         if (typeof a.value === 'number') {
           const calc = calcForecasts(a.value);
@@ -831,7 +831,7 @@ function reducer(state: AppState, a: Action): AppState {
         },
         history: [...state.history, { at: now(), actor: 'Куратор МЭФ', action: `Установлены параметры сбора: период «${a.period ?? state.campaign.period}», запуск ${a.startDate}` }],
       };
-        case 'MASS_INDICATOR_LOCK': {
+    case 'MASS_INDICATOR_LOCK': {
       const ind = state.indicators.find((i) => i.id === a.indId);
       const indNum = ind?.num || a.indId;
       const indName = ind?.name || '';
@@ -839,8 +839,8 @@ function reducer(state: AppState, a: Action): AppState {
         a.action === 'hard_approve'
           ? 'Утверждено (нельзя отклонить из отчёта)'
           : a.action === 'approve'
-          ? 'Утверждено'
-          : 'Отменено утверждение';
+            ? 'Утверждено'
+            : 'Отменено утверждение';
 
       if (a.source === 'omsu') {
         const nextOmsuValues = { ...state.omsuValues };
@@ -1057,18 +1057,33 @@ function reducer(state: AppState, a: Action): AppState {
         };
       }
     }
-    case 'CAMPAIGN_LAUNCH':
+    case 'CAMPAIGN_LAUNCH': {
+      const starter = a.launchedBy === 'scheduler' ? 'Шедулер' : 'Администратор';
       return {
         ...state,
         finalPublished: false,
         ratingMode: 'preview',
         campaign: { ...state.campaign, status: 'collecting', launchedAt: now(), endedAt: null, stoppedBy: null },
-        notifications: [...state.notifications, { id: ++notifId, at: now(), text: `Начат сбор данных «${state.campaign.name} — ${state.campaign.period}». Предварительный отчёт формируется автоматически по мере занесения данных`, forRoles: ['omsu', 'cio', 'mef'] }],
-        history: [...state.history, { at: now(), actor: 'КФ (автоматически)', action: 'Разосланы уведомления и формы ОМСУ и ЦИО' }],
+        notifications: [...state.notifications, { id: ++notifId, at: now(), text: `Начат сбор данных «${state.campaign.name}» (${starter}). Предварительный отчёт формируется автоматически по мере занесения данных`, forRoles: ['omsu', 'cio', 'mef'] }],
+        history: [...state.history, { at: now(), actor: starter, action: 'Запущен сбор данных, разосланы уведомления и формы ОМСУ и ЦИО' }],
       };
+    }
     case 'CAMPAIGN_STOP': {
       const stopTime = now();
-      const stopper = a.stoppedBy === 'scheduler' ? 'Шедулер' : 'Куратор МЭФ';
+      const stopper = a.stoppedBy === 'scheduler' ? 'Шедулер' : 'Администратор';
+      const deadline = state.campaign.deadlineMef ? new Date(state.campaign.deadlineMef) : null;
+      const hasFutureDeadline = !!deadline && !isNaN(deadline.getTime()) && Date.now() < deadline.getTime();
+      const isManualPause = a.stoppedBy !== 'scheduler' && hasFutureDeadline;
+
+      if (isManualPause) {
+        return {
+          ...state,
+          campaign: { ...state.campaign, status: 'draft', endedAt: null, stoppedBy: 'manual' },
+          notifications: [...state.notifications, { id: ++notifId, at: stopTime, text: `Сбор «${state.campaign.name}» остановлен администратором (до наступления даты окончания). Сбор остаётся текущим`, forRoles: ['omsu', 'cio', 'mef'] }],
+          history: [...state.history, { at: stopTime, actor: 'Администратор', action: 'Сбор остановлен вручную до наступления даты окончания (не перенесён в архив)' }],
+        };
+      }
+
       const newHistItem = {
         id: `ch_${Date.now()}`,
         name: state.campaign.name || 'Сбор',
@@ -1090,6 +1105,7 @@ function reducer(state: AppState, a: Action): AppState {
     }
     case 'CAMPAIGN_UPDATE_CURRENT': {
       if (state.campaign.status === 'collecting') return state;
+      const startChanged = a.startDate !== state.campaign.startDate;
       return {
         ...state,
         campaign: {
@@ -1097,8 +1113,10 @@ function reducer(state: AppState, a: Action): AppState {
           name: a.name,
           startDate: a.startDate,
           deadlineMef: a.deadlineMef,
+          status: startChanged && a.startDate ? 'scheduled' : state.campaign.status,
+          stoppedBy: startChanged ? null : state.campaign.stoppedBy,
         },
-        history: [...state.history, { at: now(), actor: 'Куратор МЭФ', action: `Обновлены параметры сбора «${a.name}»` }],
+        history: [...state.history, { at: now(), actor: 'Администратор', action: `Обновлены параметры сбора «${a.name}»` }],
       };
     }
     case 'CAMPAIGN_CREATE_NEW': {
@@ -1110,7 +1128,7 @@ function reducer(state: AppState, a: Action): AppState {
         campaign: {
           ...state.campaign,
           name: a.name,
-          status: 'draft',
+          status: a.startDate ? 'scheduled' : 'draft',
           startDate: a.startDate,
           deadlineMef: a.deadlineMef,
           sliceName: a.sliceName || state.campaign.sliceName || 'Срез №5 с 19.11.2026',
@@ -1118,7 +1136,7 @@ function reducer(state: AppState, a: Action): AppState {
           endedAt: null,
           stoppedBy: null,
         },
-        history: [...state.history, { at: now(), actor: 'Куратор МЭФ', action: `Создан новый сбор «${a.name}»` }],
+        history: [...state.history, { at: now(), actor: 'Администратор', action: `Создан новый сбор «${a.name}»` }],
       };
     }
     case 'CAMPAIGN_DELETE_CURRENT': {
@@ -1278,7 +1296,7 @@ function reducer(state: AppState, a: Action): AppState {
         ...state,
         blockSettings: {
           ...state.blockSettings,
-          [a.block]: { 
+          [a.block]: {
             approvers: a.approvers,
             reportingPeriods: a.reportingPeriods,
             estimatedPeriods: a.estimatedPeriods,
@@ -1792,19 +1810,36 @@ const StoreCtx = createContext<{ state: AppState; dispatch: React.Dispatch<Actio
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(reducer, buildInitialState('ser'));
 
-  // Шедулер: автоматическая остановка сбора при наступлении даты окончания
+  // Шедулер: автоматический запуск по дате начала и автоматическое завершение по дате окончания
   useEffect(() => {
-    if (state.campaign.status !== 'collecting' || !state.campaign.deadlineMef) return;
-    const checkDeadline = () => {
-      const deadline = new Date(state.campaign.deadlineMef);
-      if (!isNaN(deadline.getTime()) && Date.now() >= deadline.getTime()) {
+    const checkSchedule = () => {
+      const nowMs = Date.now();
+      const start = state.campaign.startDate ? new Date(state.campaign.startDate) : null;
+      const deadline = state.campaign.deadlineMef ? new Date(state.campaign.deadlineMef) : null;
+      const startValid = !!start && !isNaN(start.getTime());
+      const deadlineValid = !!deadline && !isNaN(deadline.getTime());
+
+      // Автозапуск, если сбор запланирован (и не остановлен вручную), наступила дата начала и дата окончания ещё не прошла
+      if (
+        (state.campaign.status === 'scheduled' || (state.campaign.status === 'draft' && state.campaign.stoppedBy !== 'manual')) &&
+        startValid &&
+        nowMs >= start!.getTime() &&
+        (!deadlineValid || nowMs < deadline!.getTime())
+      ) {
+        dispatch({ type: 'CAMPAIGN_LAUNCH', launchedBy: 'scheduler' });
+        return;
+      }
+
+      // Автоостановка, если сбор в процессе и наступила дата окончания
+      if (state.campaign.status === 'collecting' && deadlineValid && nowMs >= deadline!.getTime()) {
         dispatch({ type: 'CAMPAIGN_STOP', stoppedBy: 'scheduler' });
       }
     };
-    checkDeadline();
-    const timer = setInterval(checkDeadline, 10000);
+
+    checkSchedule();
+    const timer = setInterval(checkSchedule, 10000);
     return () => clearInterval(timer);
-  }, [state.campaign.status, state.campaign.deadlineMef]);
+  }, [state.campaign.status, state.campaign.startDate, state.campaign.deadlineMef, state.campaign.stoppedBy]);
 
   return <StoreCtx.Provider value={{ state, dispatch }}>{children}</StoreCtx.Provider>;
 }

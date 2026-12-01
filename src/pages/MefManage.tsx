@@ -107,9 +107,8 @@ export function MefManage({ block }: { block?: string; goRating?: () => void; go
     <div className="space-y-6">
       {/* Карточка текущего сбора */}
       <div
-        className={`rounded-xl border bg-white p-5 shadow-2xs transition-colors ${
-          isCollecting ? 'border-emerald-400' : 'border-slate-300'
-        }`}
+        className={`rounded-xl border bg-white p-5 shadow-2xs transition-colors ${isCollecting ? 'border-emerald-400' : 'border-slate-300'
+          }`}
       >
         {/* Верхняя строка: название, даты, срез и элементы управления */}
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -137,15 +136,32 @@ export function MefManage({ block }: { block?: string; goRating?: () => void; go
                 <span>Сбор запущен {state.campaign.launchedAt}</span>
               </button>
             ) : (
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => dispatch({ type: 'CAMPAIGN_LAUNCH' })}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8 cursor-pointer"
-              >
-                <PlayCircle className="h-4 w-4 mr-1.5" />
-                Запустить сбор
-              </Button>
+              <div className="flex items-center gap-2">
+                {state.campaign.status === 'draft' && state.campaign.stoppedBy === 'manual' && (
+                  <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
+                    Остановлен
+                  </span>
+                )}
+                {state.campaign.status === 'scheduled' && (
+                  <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-800">
+                    Запланирован
+                  </span>
+                )}
+                {state.campaign.status === 'completed' && (
+                  <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                    Завершен
+                  </span>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => dispatch({ type: 'CAMPAIGN_LAUNCH', launchedBy: 'manual' })}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8 cursor-pointer"
+                >
+                  <PlayCircle className="h-4 w-4 mr-1.5" />
+                  Запустить сбор
+                </Button>
+              </div>
             )}
 
             {/* Меню "..." */}
@@ -165,11 +181,10 @@ export function MefManage({ block }: { block?: string; goRating?: () => void; go
                   type="button"
                   disabled={isCollecting}
                   onClick={() => openModal('create')}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 text-xs rounded-md text-left transition-colors ${
-                    isCollecting
+                  className={`w-full flex items-center gap-2.5 px-3 py-2 text-xs rounded-md text-left transition-colors ${isCollecting
                       ? 'text-slate-400 cursor-not-allowed'
                       : 'text-slate-700 hover:bg-slate-100 cursor-pointer'
-                  }`}
+                    }`}
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>Создать новый сбор</span>
@@ -186,11 +201,10 @@ export function MefManage({ block }: { block?: string; goRating?: () => void; go
                   type="button"
                   disabled={isCollecting}
                   onClick={handleDeleteCurrent}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 text-xs rounded-md text-left transition-colors ${
-                    isCollecting
+                  className={`w-full flex items-center gap-2.5 px-3 py-2 text-xs rounded-md text-left transition-colors ${isCollecting
                       ? 'text-slate-400 cursor-not-allowed'
                       : 'text-rose-600 hover:bg-rose-50 cursor-pointer'
-                  }`}
+                    }`}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span>Удалить текущий сбор</span>

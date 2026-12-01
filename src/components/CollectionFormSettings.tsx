@@ -287,8 +287,14 @@ export function CollectionFormSettings({ block, mode = 'edit', onClose }: Collec
     <Badge className="bg-blue-100 text-blue-800 border-blue-200 font-medium">Новый сбор</Badge>
   ) : isCollecting ? (
     <Badge className="bg-emerald-600 text-white font-medium">В процессе</Badge>
-  ) : (
+  ) : state.campaign.status === 'draft' && state.campaign.stoppedBy === 'manual' ? (
+    <Badge variant="secondary" className="bg-amber-100 text-amber-800 border-amber-200 font-medium">Остановлен</Badge>
+  ) : state.campaign.status === 'scheduled' ? (
+    <Badge variant="secondary" className="bg-sky-100 text-sky-800 border-sky-200 font-medium">Запланирован</Badge>
+  ) : state.campaign.status === 'completed' ? (
     <Badge variant="secondary" className="bg-slate-200 text-slate-700 font-medium">Завершен</Badge>
+  ) : (
+    <Badge variant="secondary" className="bg-slate-200 text-slate-700 font-medium">Черновик</Badge>
   );
 
   return (
