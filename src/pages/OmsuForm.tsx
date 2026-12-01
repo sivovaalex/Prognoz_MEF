@@ -22,7 +22,7 @@ import {
 import {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { Send, Undo2, Lock, Info, ChevronDown, Users, Calculator } from 'lucide-react';
+import { Send, Undo2, Lock, Info, ChevronDown, Users, Calculator, Flag } from 'lucide-react';
 
 /** Сводка статусов по набору показателей сферы */
 export function dirStats(inds: { id: string }[], values: Record<string, { status: string } | undefined>) {
@@ -271,8 +271,8 @@ export function OmsuForm({ block, munId: propMunId, onMunIdChange, role }: { blo
                             const cellFormula = getFormulaForField(ind, f.key);
                             const isFormulaLocked = !!cellFormula;
                             const isHardLocked = !!v?.hardLockedFields?.[f.key];
-   const isLockedByMef = isHardLocked || !!v?.lockedFields?.[f.key] || (!!v?.lockedByMef && isInputField);
-                            const editable = isOmsuSuper || (!closedForMe && !isLockedByMef && !isFormulaLocked && isCurrentOmsu && (v.status === 'not_filled' || v.status === 'draft' || v.status === 'returned'));
+                            const isLockedByMef = isHardLocked || !!v?.lockedFields?.[f.key] || (!!v?.lockedByMef && isInputField);
+                            const editable = !isHardLocked && (isOmsuSuper || (!closedForMe && !isLockedByMef && !isFormulaLocked && isCurrentOmsu && (v.status === 'not_filled' || v.status === 'draft' || v.status === 'returned')));
 
                             return (
                               <td key={f.key} className={`p-1.5 text-center ${fieldTint(f.key)}`}>
@@ -280,13 +280,29 @@ export function OmsuForm({ block, munId: propMunId, onMunIdChange, role }: { blo
                                   {isLockedByMef ? (
                                     <div className="flex flex-col items-center justify-center gap-0.5">
                                       <div
-                                        className="flex items-center gap-1 font-semibold text-amber-950 bg-amber-50/90 px-2 py-1 rounded border border-amber-300 shadow-xs"
-                                        title="Значение установлено куратором МЭФ в Рабочем месте МЭФ с автосогласованием. Ввод заблокирован"
+                                        className={`flex items-center gap-1 font-semibold px-2 py-1 rounded border shadow-xs ${
+                                          isHardLocked
+                                            ? 'text-blue-950 bg-blue-50/90 border-blue-300'
+                                            : 'text-emerald-950 bg-emerald-50/90 border-emerald-300'
+                                        }`}
+                                        title={
+                                          isHardLocked
+                                            ? 'Конечное утверждение МЭФ (нельзя отклонить из отчёта и изменять)'
+                                            : 'Первый этап подтверждения (согласовано МЭФ)'
+                                        }
                                       >
-                                        <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                        <Flag
+                                          className={`w-3.5 h-3.5 shrink-0 ${
+                                            isHardLocked
+                                              ? 'text-blue-600 fill-blue-600'
+                                              : 'text-emerald-600 fill-emerald-600'
+                                          }`}
+                                        />
                                         <span>{fmt(v[f.key])}</span>
                                       </div>
-                                      <span className="text-[9px] text-amber-800 font-medium">{isHardLocked ? 'Утверждено МЭФ (нельзя отклонить)' : 'Заблокировано МЭФ'}</span>
+                                      <span className={`text-[9px] font-medium ${isHardLocked ? 'text-blue-800' : 'text-emerald-800'}`}>
+                                        {isHardLocked ? 'Утверждено (нельзя отклонить)' : 'Согласовано'}
+                                      </span>
                                     </div>
                                   ) : isFormulaLocked ? (
                                     <div className="flex flex-col items-center justify-center gap-0.5">

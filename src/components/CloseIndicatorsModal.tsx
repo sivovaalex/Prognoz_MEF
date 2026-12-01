@@ -4,7 +4,7 @@ import { useStore } from '@/lib/store';
 import type { ValueFieldKey } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { Search, ChevronDown, CheckCircle2, X } from 'lucide-react';
+import { Search, ChevronDown, CheckCircle2, X, Flag } from 'lucide-react';
 
 interface CloseIndicatorsModalProps {
   open: boolean;
@@ -56,6 +56,13 @@ export function CloseIndicatorsModal({
   // Сообщение об успешном выполнении
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const isCollecting = state?.campaign?.status === 'collecting';
+  const isCompleted = state?.campaign?.status === 'completed';
+  const superAdmins = state?.blockSettings?.mun?.columnConfig?.superAdmins || ['mef'];
+  const isSuperAdmin = superAdmins.includes('mef') || superAdmins.includes('cio');
+  // Первый этап («Утвердить» — зелёный флажок): доступен пока сбор активен или суперадмину до начала сбора
+  const canFirstStageApprove = isCollecting || (!isCompleted && isSuperAdmin);
+
   // Защита от мгновенного закрытия кликом, открывшим окно
   const [canCloseOnBackdrop, setCanCloseOnBackdrop] = useState(false);
 
@@ -64,6 +71,9 @@ export function CloseIndicatorsModal({
       setSuccessMsg(null);
       setIndDropdownOpen(false);
       setIndSearch('');
+      if (!canFirstStageApprove && action === 'approve') {
+        setAction('hard_approve');
+      }
       if (defaultIndicatorId) {
         setIndicatorId(defaultIndicatorId);
       } else if (!indicatorId && fillableIndicators.length > 0) {
@@ -174,8 +184,8 @@ export function CloseIndicatorsModal({
       action === 'hard_approve'
         ? 'Утверждено (нельзя отклонить)'
         : action === 'approve'
-        ? 'Утверждено'
-        : 'Утверждение отменено';
+        ? 'Согласовано'
+        : 'Утверждение / согласование отменено';
 
     const targetDesc =
       source === 'omsu'
@@ -439,21 +449,31 @@ export function CloseIndicatorsModal({
                       onChange={() => setAction('hard_approve')}
                       className="h-3.5 w-3.5 text-blue-600 focus:ring-0 cursor-pointer"
                     />
+                    <Flag className="w-3.5 h-3.5 text-blue-600 fill-blue-600 shrink-0" />
                     <span className="text-xs text-slate-900 font-medium">
                       Утвердить (нельзя отклонить из отчёта)
                     </span>
                   </label>
 
-                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <label className={`flex items-center gap-2 select-none ${canFirstStageApprove ? 'cursor-pointer' : 'cursor-not-allowed opacity-55'}`}>
                     <input
                       type="radio"
                       name="modal_action"
                       value="approve"
                       checked={action === 'approve'}
+                      disabled={!canFirstStageApprove}
                       onChange={() => setAction('approve')}
-                      className="h-3.5 w-3.5 text-blue-600 focus:ring-0 cursor-pointer"
+                      className="h-3.5 w-3.5 text-emerald-600 focus:ring-0 cursor-pointer disabled:cursor-not-allowed"
                     />
-                    <span className="text-xs text-slate-900">Утвердить</span>
+                    <Flag className="w-3.5 h-3.5 text-emerald-600 fill-emerald-600 shrink-0" />
+                    <span className="text-xs text-slate-900">
+                      Согласовать
+                      {!canFirstStageApprove && (
+                        <span className="ml-1.5 text-[10px] text-slate-500">
+                          ({isCompleted ? 'недоступно: сбор завершён' : 'только при активном сборе или суперадмину'})
+                        </span>
+                      )}
+                    </span>
                   </label>
 
                   <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -465,7 +485,12 @@ export function CloseIndicatorsModal({
                       onChange={() => setAction('cancel')}
                       className="h-3.5 w-3.5 text-blue-600 focus:ring-0 cursor-pointer"
                     />
-                    <span className="text-xs text-slate-900">Отменить утверждение</span>
+                    <span className="text-xs text-slate-900">
+                      Отменить утверждение
+                      <span className="ml-1 text-[10px] text-slate-500">
+                        (снимает и согласованные, и утверждённые данные)
+                      </span>
+                    </span>
                   </label>
                 </div>
               </fieldset>

@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Undo2, CheckCircle2, Info, Lock, Send, CheckSquare, ShieldCheck, Calculator, RotateCcw } from 'lucide-react';
+import { Undo2, CheckCircle2, Info, Lock, Send, CheckSquare, ShieldCheck, Calculator, RotateCcw, Flag } from 'lucide-react';
 import { CloseIndicatorsModal } from '@/components/CloseIndicatorsModal';
 import { fieldTint } from '@/components/ValueColumns';
 import { CioStatusBadge } from '@/components/StatusBadge';
@@ -127,7 +127,7 @@ function MefTerritoryIndicators({
   const { state, dispatch } = useStore();
   const [returnTarget, setReturnTarget] = useState<{ cioId: string; indId: string; munId: string } | null>(null);
   const [comment, setComment] = useState('');
-  
+
   const [munFilter, setMunFilter] = useState<string>('all');
   const [selectedMuns, setSelectedMuns] = useState<Record<string, boolean>>({});
   const [bulkMsg, setBulkMsg] = useState<string | null>(null);
@@ -202,7 +202,7 @@ function MefTerritoryIndicators({
   return (
     <>
       <IndToolbar filter={treeFilter} onChange={setTreeFilter} shown={visible.length} total={fillable.length} hideCioFilter munId={munFilter} onMunChange={setMunFilter} />
-      
+
       {/* Панель групповых действий с отмеченными данными */}
       <div className="flex flex-wrap items-center justify-between gap-2 mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded-md text-xs">
         <div className="flex items-center gap-3">
@@ -339,9 +339,9 @@ function MefTerritoryIndicators({
                     const cioId = ind.cioId;
                     const isIndClosed = !!ind.closed || (Array.isArray(ind.closedForOmsuIds) && ind.closedForOmsuIds.includes(omsu.id));
                     const v = state.cioTerritoryValues[cioId]?.[ind.id]?.[omsu.id];
-                    if (!v && !showOmsu) return null; 
+                    if (!v && !showOmsu) return null;
                     const safeV = v || { v2023: null, v2024: null, v2025: null, v2026: null, cons2027: null, base2027: null, cons2028: null, base2028: null, cons2029: null, base2029: null, status: 'not_filled', updatedAt: null };
-                    
+
                     const mefV = state.mefTerritoryValues[cioId]?.[ind.id]?.[omsu.id] || { v2023: null, v2024: null, v2025: null, v2026: null, cons2027: null, base2027: null, cons2028: null, base2028: null, cons2029: null, base2029: null, status: 'not_filled', updatedAt: null };
                     const omsuVal = state.omsuValues[omsu.id]?.[ind.id];
                     return (
@@ -375,16 +375,17 @@ function MefTerritoryIndicators({
                                 <td className={`p-1.5 text-center border-l ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/30' : fieldTint(f.key)}`}>
                                   <div className="flex flex-col items-center gap-1">
                                     <CellInput
-                                      disabled={isIndClosed || isFormulaLocked}
-                                      className={`h-8 w-[76px] px-1 font-medium ${
-                                        isIndClosed
+                                      disabled={isIndClosed || isFormulaLocked || isOmsuHardLocked}
+                                      className={`h-8 w-[76px] px-1 font-medium ${isIndClosed
                                           ? 'bg-slate-100 text-slate-400 border-slate-300 cursor-not-allowed'
                                           : isFormulaLocked
-                                          ? 'bg-slate-100 text-slate-600 border-slate-300 cursor-not-allowed font-mono'
-                                          : isOmsuLocked
-                                          ? 'bg-amber-50/50 text-amber-950 font-bold border-amber-500 ring-1 ring-amber-400'
-                                          : 'bg-white border-amber-300'
-                                      }`}
+                                            ? 'bg-slate-100 text-slate-600 border-slate-300 cursor-not-allowed font-mono'
+                                            : isOmsuHardLocked
+                                              ? 'bg-blue-50/70 text-blue-950 font-bold border-blue-500 ring-1 ring-blue-400 cursor-not-allowed'
+                                              : isOmsuLocked
+                                                ? 'bg-emerald-50/60 text-emerald-950 font-bold border-emerald-500 ring-1 ring-emerald-400'
+                                                : 'bg-white border-amber-300'
+                                        }`}
                                       placeholder="—"
                                       value={omsuVal?.[f.key] ?? null}
                                       onChange={(val) => {
@@ -400,10 +401,10 @@ function MefTerritoryIndicators({
                                         isIndClosed
                                           ? 'Показатель закрыт от ввода и согласования'
                                           : isFormulaLocked
-                                          ? `Значение рассчитывается по формуле: ${cellFormula}`
-                                          : isOmsuLocked
-                                          ? 'Значение введено МЭФ (заблокировано для ОМСУ)'
-                                          : 'Ввод значения ОМСУ куратором МЭФ с автосогласованием'
+                                            ? `Значение рассчитывается по формуле: ${cellFormula}`
+                                            : isOmsuLocked
+                                              ? 'Значение введено МЭФ (заблокировано для ОМСУ)'
+                                              : 'Ввод значения ОМСУ куратором МЭФ с автосогласованием'
                                       }
                                     />
                                     {isIndClosed ? (
@@ -416,18 +417,24 @@ function MefTerritoryIndicators({
                                       </span>
                                     ) : isOmsuLocked ? (
                                       <div className="flex flex-col items-center gap-0.5 mt-0.5">
-                                        <span className="text-[10px] text-amber-800 font-semibold flex items-center gap-0.5 bg-amber-100/70 px-1 rounded whitespace-nowrap">
-                                          <Lock className="w-3 h-3 text-amber-700" /> {isOmsuHardLocked ? 'Утверждено (нельзя отклонить)' : 'Введено МЭФ'}
+                                        <span className={`text-[10px] font-semibold flex items-center gap-0.5 px-1 rounded whitespace-nowrap ${isOmsuHardLocked
+                                            ? 'text-blue-800 bg-blue-100/70'
+                                            : 'text-emerald-800 bg-emerald-100/70'
+                                          }`}>
+                                          <Flag className={`w-3 h-3 ${isOmsuHardLocked ? 'text-blue-600 fill-blue-600' : 'text-emerald-600 fill-emerald-600'}`} />
+                                          {isOmsuHardLocked ? 'Утверждено (нельзя отклонить)' : 'Согласовано'}
                                         </span>
-                                        <Button
-                                          size="sm"
-                                          variant="outline"
-                                          className="h-5 text-[9px] px-1.5 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
-                                          onClick={() => dispatch({ type: 'MEF_UNLOCK_OMSU_VALUE', munId: omsu.id, indId: ind.id, field: f.key })}
-                                          title="Снять блокировку МЭФ и вернуть право редактирования ОМСУ"
-                                        >
-                                          <Undo2 className="h-3 w-3 mr-0.5" /> Вернуть ОМСУ
-                                        </Button>
+                                        {!isOmsuHardLocked && (
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-5 text-[9px] px-1.5 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
+                                            onClick={() => dispatch({ type: 'MEF_UNLOCK_OMSU_VALUE', munId: omsu.id, indId: ind.id, field: f.key })}
+                                            title="Снять блокировку МЭФ и вернуть право редактирования ОМСУ"
+                                          >
+                                            <Undo2 className="h-3 w-3 mr-0.5" /> Вернуть ОМСУ
+                                          </Button>
+                                        )}
                                       </div>
                                     ) : (
                                       omsuVal && omsuVal[f.key] != null && (
@@ -447,180 +454,186 @@ function MefTerritoryIndicators({
                               )}
                               {isColCio && (
                                 <td className={`p-1.5 text-center ${!isColOmsu ? 'border-l' : ''} ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/30' : fieldTint(f.key)}`}>
-                                <div className="flex flex-col items-center gap-1">
-                                  <CellInput
-                                    disabled={isIndClosed || isFormulaLocked}
-                                    className={`h-8 w-[76px] px-1 font-medium ${
-                                      isIndClosed
-                                        ? 'bg-slate-100 text-slate-400 border-slate-300 cursor-not-allowed'
-                                        : isFormulaLocked
-                                        ? 'bg-slate-100 text-slate-600 border-slate-300 cursor-not-allowed font-mono'
-                                        : isCioLocked
-                                        ? 'bg-blue-50/50 text-blue-950 font-bold border-blue-500 ring-1 ring-blue-400'
-                                        : 'bg-white border-blue-300'
-                                    }`}
-                                    placeholder="—"
-                                    value={safeV[f.key] ?? null}
-                                    onChange={(val) => {
-                                      dispatch({
-                                        type: 'MEF_SET_CIO_TERR_VALUE',
-                                        cioId,
-                                        indId: ind.id,
-                                        munId: omsu.id,
-                                        field: f.key,
-                                        value: val,
-                                      });
-                                    }}
-                                    title={
-                                      isIndClosed
-                                        ? 'Показатель закрыт от ввода и согласования'
-                                        : isFormulaLocked
-                                        ? `Значение рассчитывается по формуле: ${cellFormula}`
-                                        : isCioLocked
-                                        ? 'Значение введено МЭФ (заблокировано для ЦИО)'
-                                        : 'Ввод значения ЦИО куратором МЭФ с автосогласованием'
-                                    }
-                                  />
-                                  {isIndClosed ? (
-                                    <span className="text-[10px] text-red-600 font-medium flex items-center gap-0.5">
-                                      <Lock className="w-2.5 h-2.5" /> Закрыт
-                                    </span>
-                                  ) : isFormulaLocked ? (
-                                    <span className="text-[10px] text-blue-700 font-medium flex items-center gap-0.5 bg-blue-50 px-1 rounded border border-blue-200" title={`Формула: ${cellFormula}`}>
-                                      <Calculator className="w-2.5 h-2.5" /> Формула
-                                    </span>
-                                  ) : isCioLocked ? (
-                                    <div className="flex flex-col items-center gap-0.5 mt-0.5">
-                                      <span className="text-[10px] text-blue-800 font-semibold flex items-center gap-0.5 bg-blue-100/70 px-1 rounded whitespace-nowrap">
-                                        <Lock className="w-3 h-3 text-blue-700" /> {isCioHardLocked ? 'Утверждено (нельзя отклонить)' : 'Введено МЭФ'}
-                                      </span>
-                                      <Button
-                                        size="sm"
-                                        variant="outline"
-                                        className="h-5 text-[9px] px-1.5 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
-                                        onClick={() => dispatch({ type: 'MEF_UNLOCK_CIO_TERR_VALUE', cioId, indId: ind.id, munId: omsu.id, field: f.key })}
-                                        title="Снять блокировку МЭФ и вернуть право редактирования ЦИО"
-                                      >
-                                        <Undo2 className="h-3 w-3 mr-0.5" /> Вернуть ЦИО
-                                      </Button>
-                                    </div>
-                                  ) : (
-                                    <div className="flex flex-col items-center gap-1">
-                                      <CioStatusBadge status={safeV.status} />
-                                      {safeV.status === 'pending_mef' && (
-                                        <div className="flex gap-1 mt-0.5">
-                                          <Button size="icon-sm" variant="outline" className="h-6 w-6 text-green-600 hover:text-green-700" onClick={() => dispatch({ type: 'MEF_TERR_APPROVE', indId: ind.id, cioId, munId: omsu.id, actor: 'МЭФ' })} title="Согласовать">
-                                            <CheckCircle2 className="h-3.5 w-3.5" />
-                                          </Button>
-                                          <Button size="icon-sm" variant="outline" className="h-6 w-6 text-red-500 hover:text-red-600" onClick={() => { setReturnTarget({ cioId, indId: ind.id, munId: omsu.id }); setComment(''); }} title="Вернуть">
-                                            <Undo2 className="h-3.5 w-3.5" />
-                                          </Button>
-                                        </div>
-                                      )}
-                                      {safeV.status === 'approved' && (
-                                        <div className="flex gap-1 mt-0.5">
-                                          <Button size="icon-sm" variant="outline" className="h-6 w-6 text-red-500 hover:text-red-600" onClick={() => { setReturnTarget({ cioId, indId: ind.id, munId: omsu.id }); setComment(''); }} title="Вернуть">
-                                            <Undo2 className="h-3.5 w-3.5" />
-                                          </Button>
-                                        </div>
-                                      )}
-                                      {safeV.status !== 'approved' && safeV[f.key] != null && (
-                                        <Button
-                                          size="sm"
-                                          variant="outline"
-                                          className="h-5 text-[9px] px-1.5 mt-0.5 text-purple-700 border-purple-200 hover:bg-purple-50"
-                                          onClick={() => dispatch({ type: 'MEF_SET_CIO_TERR_VALUE', cioId, indId: ind.id, munId: omsu.id, field: f.key, value: safeV[f.key] })}
-                                          title="Автосогласовать и заблокировать для ЦИО"
-                                        >
-                                          <Lock className="h-3 w-3 mr-0.5" /> Заблокировать
-                                        </Button>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                              </td>
-                            )}
-                            {isColMef && (
-                              <td className={`p-1.5 text-center ${!isColOmsu && !isColCio ? 'border-l' : ''} ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/30' : fieldTint(f.key)}`}>
-                              <div className="flex flex-col items-center gap-1">
-                                {(() => {
-                                  const hasCioDiff = safeV[f.key] != null && mefV[f.key] != null && String(safeV[f.key]) !== String(mefV[f.key]);
-                                  return (
-                                    <div className="relative flex items-center justify-center">
-                                      <CellInput
-                                        disabled={isIndClosed || isFormulaLocked}
-                                        className={`h-8 w-[76px] px-1 font-medium ${
-                                          isIndClosed
-                                            ? 'bg-slate-100 text-slate-400 border-slate-300 cursor-not-allowed'
-                                            : isFormulaLocked
+                                  <div className="flex flex-col items-center gap-1">
+                                    <CellInput
+                                      disabled={isIndClosed || isFormulaLocked || isCioHardLocked}
+                                      className={`h-8 w-[76px] px-1 font-medium ${isIndClosed
+                                          ? 'bg-slate-100 text-slate-400 border-slate-300 cursor-not-allowed'
+                                          : isFormulaLocked
                                             ? 'bg-slate-100 text-slate-600 border-slate-300 cursor-not-allowed font-mono'
-                                            : hasCioDiff
-                                            ? 'bg-amber-50/50 border-amber-400 text-amber-950 font-semibold'
-                                            : 'bg-white border-amber-300'
+                                            : isCioHardLocked
+                                              ? 'bg-blue-50/70 text-blue-950 font-bold border-blue-500 ring-1 ring-blue-400 cursor-not-allowed'
+                                              : isCioLocked
+                                                ? 'bg-emerald-50/60 text-emerald-950 font-bold border-emerald-500 ring-1 ring-emerald-400'
+                                                : 'bg-white border-blue-300'
                                         }`}
-                                        placeholder="—"
-                                        value={mefV[f.key] ?? null}
-                                        onChange={(val) => dispatch({ type: 'MEF_TERR_SET_VALUE', indId: ind.id, cioId, munId: omsu.id, field: f.key, value: val })}
-                                        title={
-                                          isIndClosed
-                                            ? 'Показатель закрыт от ввода и согласования'
-                                            : isFormulaLocked
+                                      placeholder="—"
+                                      value={safeV[f.key] ?? null}
+                                      onChange={(val) => {
+                                        dispatch({
+                                          type: 'MEF_SET_CIO_TERR_VALUE',
+                                          cioId,
+                                          indId: ind.id,
+                                          munId: omsu.id,
+                                          field: f.key,
+                                          value: val,
+                                        });
+                                      }}
+                                      title={
+                                        isIndClosed
+                                          ? 'Показатель закрыт от ввода и согласования'
+                                          : isFormulaLocked
                                             ? `Значение рассчитывается по формуле: ${cellFormula}`
-                                            : hasCioDiff
-                                            ? `Расхождение с ведомственными данными ЦИО (${safeV[f.key]})`
-                                            : 'Значение МЭФ (доступно для редактирования МЭФ и Администратором)'
-                                        }
-                                      />
-                                      {hasCioDiff && (
-                                        <span
-                                          className="absolute -right-3 top-1 text-amber-600 font-bold text-xs"
-                                          title={`Расхождение с данными ЦИО: у ЦИО [${safeV[f.key]}], у МЭФ [${mefV[f.key]}]`}
-                                        >
-                                          ⚠
+                                            : isCioLocked
+                                              ? 'Значение введено МЭФ (заблокировано для ЦИО)'
+                                              : 'Ввод значения ЦИО куратором МЭФ с автосогласованием'
+                                      }
+                                    />
+                                    {isIndClosed ? (
+                                      <span className="text-[10px] text-red-600 font-medium flex items-center gap-0.5">
+                                        <Lock className="w-2.5 h-2.5" /> Закрыт
+                                      </span>
+                                    ) : isFormulaLocked ? (
+                                      <span className="text-[10px] text-blue-700 font-medium flex items-center gap-0.5 bg-blue-50 px-1 rounded border border-blue-200" title={`Формула: ${cellFormula}`}>
+                                        <Calculator className="w-2.5 h-2.5" /> Формула
+                                      </span>
+                                    ) : isCioLocked ? (
+                                      <div className="flex flex-col items-center gap-0.5 mt-0.5">
+                                        <span className={`text-[10px] font-semibold flex items-center gap-0.5 px-1 rounded whitespace-nowrap ${isCioHardLocked
+                                            ? 'text-blue-800 bg-blue-100/70'
+                                            : 'text-emerald-800 bg-emerald-100/70'
+                                          }`}>
+                                          <Flag className={`w-3 h-3 ${isCioHardLocked ? 'text-blue-600 fill-blue-600' : 'text-emerald-600 fill-emerald-600'}`} />
+                                          {isCioHardLocked ? 'Утверждено (нельзя отклонить)' : 'Согласовано'}
                                         </span>
-                                      )}
-                                    </div>
-                                  );
-                                })()}
-                                {isIndClosed ? (
-                                  <span className="text-[10px] text-red-600 font-medium flex items-center gap-0.5">
-                                    <Lock className="w-2.5 h-2.5" /> Закрыт
-                                  </span>
-                                ) : isFormulaLocked ? (
-                                  <span className="text-[10px] text-blue-700 font-medium flex items-center gap-0.5 bg-blue-50 px-1 rounded border border-blue-200" title={`Формула: ${cellFormula}`}>
-                                    <Calculator className="w-2.5 h-2.5" /> Формула
-                                  </span>
-                                ) : (
-                                  <>
-                                    {mefV[f.key] !== null && mefV.status === 'draft' && (
-                                      <Button size="sm" variant="outline" className="h-6 text-[10px] px-2 mt-1 text-blue-600 hover:text-blue-700" onClick={() => dispatch({ type: 'MEF_TERR_SEND_OWN', indId: ind.id, cioId, munId: omsu.id })} title="Сохранить значение МЭФ">
-                                        <Send className="h-3 w-3 mr-1" /> Сохранить
-                                      </Button>
-                                    )}
-                                    {mefV.status === 'sent' && (
-                                      <div className="flex flex-col items-center gap-1 mt-1">
-                                        <span className="text-[10px] text-amber-600 leading-tight">Отправлено</span>
-                                        <Button size="sm" variant="outline" className="h-6 text-[10px] px-2 text-red-500 hover:text-red-600" onClick={() => dispatch({ type: 'MEF_TERR_RECALL_OWN', indId: ind.id, cioId, munId: omsu.id })} title="Отозвать">
-                                          <Undo2 className="h-3 w-3 mr-1" /> Отозвать
-                                        </Button>
+                                        {!isCioHardLocked && (
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-5 text-[9px] px-1.5 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
+                                            onClick={() => dispatch({ type: 'MEF_UNLOCK_CIO_TERR_VALUE', cioId, indId: ind.id, munId: omsu.id, field: f.key })}
+                                            title="Снять блокировку МЭФ и вернуть право редактирования ЦИО"
+                                          >
+                                            <Undo2 className="h-3 w-3 mr-0.5" /> Вернуть ЦИО
+                                          </Button>
+                                        )}
+                                      </div>
+                                    ) : (
+                                      <div className="flex flex-col items-center gap-1">
+                                        <CioStatusBadge status={safeV.status} />
+                                        {safeV.status === 'pending_mef' && (
+                                          <div className="flex gap-1 mt-0.5">
+                                            <Button size="icon-sm" variant="outline" className="h-6 w-6 text-green-600 hover:text-green-700" onClick={() => dispatch({ type: 'MEF_TERR_APPROVE', indId: ind.id, cioId, munId: omsu.id, actor: 'МЭФ' })} title="Согласовать">
+                                              <CheckCircle2 className="h-3.5 w-3.5" />
+                                            </Button>
+                                            <Button size="icon-sm" variant="outline" className="h-6 w-6 text-red-500 hover:text-red-600" onClick={() => { setReturnTarget({ cioId, indId: ind.id, munId: omsu.id }); setComment(''); }} title="Вернуть">
+                                              <Undo2 className="h-3.5 w-3.5" />
+                                            </Button>
+                                          </div>
+                                        )}
+                                        {safeV.status === 'approved' && (
+                                          <div className="flex gap-1 mt-0.5">
+                                            <Button size="icon-sm" variant="outline" className="h-6 w-6 text-red-500 hover:text-red-600" onClick={() => { setReturnTarget({ cioId, indId: ind.id, munId: omsu.id }); setComment(''); }} title="Вернуть">
+                                              <Undo2 className="h-3.5 w-3.5" />
+                                            </Button>
+                                          </div>
+                                        )}
+                                        {safeV.status !== 'approved' && safeV[f.key] != null && (
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-5 text-[9px] px-1.5 mt-0.5 text-purple-700 border-purple-200 hover:bg-purple-50"
+                                            onClick={() => dispatch({ type: 'MEF_SET_CIO_TERR_VALUE', cioId, indId: ind.id, munId: omsu.id, field: f.key, value: safeV[f.key] })}
+                                            title="Автосогласовать и заблокировать для ЦИО"
+                                          >
+                                            <Lock className="h-3 w-3 mr-0.5" /> Заблокировать
+                                          </Button>
+                                        )}
                                       </div>
                                     )}
-                                    {mefV.status === 'approved' && (
-                                      <div className="flex flex-col items-center gap-1 mt-1">
-                                        <span className="text-[10px] text-green-600 flex items-center gap-0.5"><Lock className="w-3 h-3"/> Сохранено</span>
-                                        <Button size="sm" variant="outline" className="h-6 text-[10px] px-2 text-red-500 hover:text-red-600" onClick={() => dispatch({ type: 'MEF_TERR_RECALL_OWN', indId: ind.id, cioId, munId: omsu.id })} title="Отозвать">
-                                          <Undo2 className="h-3 w-3 mr-1" /> Отозвать
-                                        </Button>
-                                      </div>
+                                  </div>
+                                </td>
+                              )}
+                              {isColMef && (
+                                <td className={`p-1.5 text-center ${!isColOmsu && !isColCio ? 'border-l' : ''} ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/30' : fieldTint(f.key)}`}>
+                                  <div className="flex flex-col items-center gap-1">
+                                    {(() => {
+                                      const hasCioDiff = safeV[f.key] != null && mefV[f.key] != null && String(safeV[f.key]) !== String(mefV[f.key]);
+                                      return (
+                                        <div className="relative flex items-center justify-center">
+                                          <CellInput
+                                            disabled={isIndClosed || isFormulaLocked}
+                                            className={`h-8 w-[76px] px-1 font-medium ${isIndClosed
+                                                ? 'bg-slate-100 text-slate-400 border-slate-300 cursor-not-allowed'
+                                                : isFormulaLocked
+                                                  ? 'bg-slate-100 text-slate-600 border-slate-300 cursor-not-allowed font-mono'
+                                                  : hasCioDiff
+                                                    ? 'bg-amber-50/50 border-amber-400 text-amber-950 font-semibold'
+                                                    : 'bg-white border-amber-300'
+                                              }`}
+                                            placeholder="—"
+                                            value={mefV[f.key] ?? null}
+                                            onChange={(val) => dispatch({ type: 'MEF_TERR_SET_VALUE', indId: ind.id, cioId, munId: omsu.id, field: f.key, value: val })}
+                                            title={
+                                              isIndClosed
+                                                ? 'Показатель закрыт от ввода и согласования'
+                                                : isFormulaLocked
+                                                  ? `Значение рассчитывается по формуле: ${cellFormula}`
+                                                  : hasCioDiff
+                                                    ? `Расхождение с ведомственными данными ЦИО (${safeV[f.key]})`
+                                                    : 'Значение МЭФ (доступно для редактирования МЭФ и Администратором)'
+                                            }
+                                          />
+                                          {hasCioDiff && (
+                                            <span
+                                              className="absolute -right-3 top-1 text-amber-600 font-bold text-xs"
+                                              title={`Расхождение с данными ЦИО: у ЦИО [${safeV[f.key]}], у МЭФ [${mefV[f.key]}]`}
+                                            >
+                                              ⚠
+                                            </span>
+                                          )}
+                                        </div>
+                                      );
+                                    })()}
+                                    {isIndClosed ? (
+                                      <span className="text-[10px] text-red-600 font-medium flex items-center gap-0.5">
+                                        <Lock className="w-2.5 h-2.5" /> Закрыт
+                                      </span>
+                                    ) : isFormulaLocked ? (
+                                      <span className="text-[10px] text-blue-700 font-medium flex items-center gap-0.5 bg-blue-50 px-1 rounded border border-blue-200" title={`Формула: ${cellFormula}`}>
+                                        <Calculator className="w-2.5 h-2.5" /> Формула
+                                      </span>
+                                    ) : (
+                                      <>
+                                        {mefV[f.key] !== null && mefV.status === 'draft' && (
+                                          <Button size="sm" variant="outline" className="h-6 text-[10px] px-2 mt-1 text-blue-600 hover:text-blue-700" onClick={() => dispatch({ type: 'MEF_TERR_SEND_OWN', indId: ind.id, cioId, munId: omsu.id })} title="Сохранить значение МЭФ">
+                                            <Send className="h-3 w-3 mr-1" /> Сохранить
+                                          </Button>
+                                        )}
+                                        {mefV.status === 'sent' && (
+                                          <div className="flex flex-col items-center gap-1 mt-1">
+                                            <span className="text-[10px] text-amber-600 leading-tight">Отправлено</span>
+                                            <Button size="sm" variant="outline" className="h-6 text-[10px] px-2 text-red-500 hover:text-red-600" onClick={() => dispatch({ type: 'MEF_TERR_RECALL_OWN', indId: ind.id, cioId, munId: omsu.id })} title="Отозвать">
+                                              <Undo2 className="h-3 w-3 mr-1" /> Отозвать
+                                            </Button>
+                                          </div>
+                                        )}
+                                        {mefV.status === 'approved' && (
+                                          <div className="flex flex-col items-center gap-1 mt-1">
+                                            <span className="text-[10px] text-green-600 flex items-center gap-0.5"><Lock className="w-3 h-3" /> Сохранено</span>
+                                            <Button size="sm" variant="outline" className="h-6 text-[10px] px-2 text-red-500 hover:text-red-600" onClick={() => dispatch({ type: 'MEF_TERR_RECALL_OWN', indId: ind.id, cioId, munId: omsu.id })} title="Отозвать">
+                                              <Undo2 className="h-3 w-3 mr-1" /> Отозвать
+                                            </Button>
+                                          </div>
+                                        )}
+                                      </>
                                     )}
-                                  </>
-                                )}
-                              </div>
-                            </td>
-                          )}
-                          </Fragment>
-                        );
-                      })}
+                                  </div>
+                                </td>
+                              )}
+                            </Fragment>
+                          );
+                        })}
                         {/* Примечание (последний столбец) */}
                         {hasNote && noteColsCount > 0 && (
                           <>
@@ -792,7 +805,7 @@ function MefWorkspaceOld({ block = 'mun' }: { block?: string }) {
 
                 const cioVals = state.cioValues[ind.id] || {};
                 const ciosWithData = Object.entries(cioVals).filter(([_, v]) => v.v2026 !== null || v.status !== 'not_filled');
-                
+
                 return (
                   <Fragment key={ind.id}>
                     {ciosWithData.length === 0 ? (
@@ -850,16 +863,17 @@ function MefWorkspaceOld({ block = 'mun' }: { block?: string }) {
                                     {isTargetField ? (
                                       <div className="flex flex-col items-center gap-1">
                                         <CellInput
-                                          disabled={isIndClosed || isFormulaLocked}
-                                          className={`h-8 w-[76px] px-1 font-medium ${
-                                            isIndClosed
+                                          disabled={isIndClosed || isFormulaLocked || isCioHardLocked}
+                                          className={`h-8 w-[76px] px-1 font-medium ${isIndClosed
                                               ? 'bg-slate-100 text-slate-400 border-slate-300 cursor-not-allowed'
                                               : isFormulaLocked
-                                              ? 'bg-slate-100 text-slate-600 border-slate-300 cursor-not-allowed font-mono'
-                                              : isCioLocked
-                                              ? 'bg-blue-50/50 text-blue-950 font-bold border-blue-500 ring-1 ring-blue-400'
-                                              : 'bg-white border-blue-300'
-                                          }`}
+                                                ? 'bg-slate-100 text-slate-600 border-slate-300 cursor-not-allowed font-mono'
+                                                : isCioHardLocked
+                                                  ? 'bg-blue-50/70 text-blue-950 font-bold border-blue-500 ring-1 ring-blue-400 cursor-not-allowed'
+                                                  : isCioLocked
+                                                    ? 'bg-emerald-50/60 text-emerald-950 font-bold border-emerald-500 ring-1 ring-emerald-400'
+                                                    : 'bg-white border-blue-300'
+                                            }`}
                                           placeholder="—"
                                           value={v[f.key] ?? null}
                                           onChange={(val) => {
@@ -875,10 +889,10 @@ function MefWorkspaceOld({ block = 'mun' }: { block?: string }) {
                                             isIndClosed
                                               ? 'Показатель закрыт от ввода и согласования'
                                               : isFormulaLocked
-                                              ? `Значение рассчитывается по формуле: ${cellFormula}`
-                                              : isCioLocked
-                                              ? 'Значение введено МЭФ (заблокировано для ЦИО)'
-                                              : 'Ввод значения ЦИО куратором МЭФ с автосогласованием'
+                                                ? `Значение рассчитывается по формуле: ${cellFormula}`
+                                                : isCioLocked
+                                                  ? 'Значение введено МЭФ (заблокировано для ЦИО)'
+                                                  : 'Ввод значения ЦИО куратором МЭФ с автосогласованием'
                                           }
                                         />
                                         {isIndClosed ? (
@@ -891,18 +905,24 @@ function MefWorkspaceOld({ block = 'mun' }: { block?: string }) {
                                           </span>
                                         ) : isCioLocked ? (
                                           <div className="flex flex-col items-center gap-0.5 mt-0.5">
-                                            <span className="text-[10px] text-blue-800 font-semibold flex items-center gap-0.5 bg-blue-100/70 px-1 rounded">
-                                              <Lock className="w-3 h-3 text-blue-700" /> {isCioHardLocked ? 'Утверждено (нельзя отклонить)' : 'Введено МЭФ'}
+                                            <span className={`text-[10px] font-semibold flex items-center gap-0.5 px-1 rounded ${isCioHardLocked
+                                                ? 'text-blue-800 bg-blue-100/70'
+                                                : 'text-emerald-800 bg-emerald-100/70'
+                                              }`}>
+                                              <Flag className={`w-3 h-3 ${isCioHardLocked ? 'text-blue-600 fill-blue-600' : 'text-emerald-600 fill-emerald-600'}`} />
+                                              {isCioHardLocked ? 'Утверждено (нельзя отклонить)' : 'Согласовано'}
                                             </span>
-                                            <Button
-                                              size="sm"
-                                              variant="outline"
-                                              className="h-5 text-[9px] px-1.5 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
-                                              onClick={() => dispatch({ type: 'MEF_UNLOCK_CIO_OWN_VALUE', cioIndId: ind.id, cioId, field: f.key })}
-                                              title="Снять блокировку МЭФ и вернуть ЦИО право редактирования"
-                                            >
-                                              <Undo2 className="h-3 w-3 mr-0.5" /> Вернуть ЦИО
-                                            </Button>
+                                            {!isCioHardLocked && (
+                                              <Button
+                                                size="sm"
+                                                variant="outline"
+                                                className="h-5 text-[9px] px-1.5 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
+                                                onClick={() => dispatch({ type: 'MEF_UNLOCK_CIO_OWN_VALUE', cioIndId: ind.id, cioId, field: f.key })}
+                                                title="Снять блокировку МЭФ и вернуть ЦИО право редактирования"
+                                              >
+                                                <Undo2 className="h-3 w-3 mr-0.5" /> Вернуть ЦИО
+                                              </Button>
+                                            )}
                                           </div>
                                         ) : (
                                           <div className="flex flex-col items-center gap-1">
@@ -944,66 +964,65 @@ function MefWorkspaceOld({ block = 'mun' }: { block?: string }) {
                                       </div>
                                     )}
                                   </td>
-                                <td className={`p-1.5 text-center ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/30' : fieldTint(f.key)}`}>
-                                  <div className="flex flex-col items-center gap-1">
-                                    <CellInput
-                                      disabled={isIndClosed || isFormulaLocked}
-                                      className={`h-8 w-[76px] px-1 font-medium ${
-                                        isIndClosed
-                                          ? 'bg-slate-100 text-slate-400 border-slate-300 cursor-not-allowed'
-                                          : isFormulaLocked
-                                          ? 'bg-slate-100 text-slate-600 border-slate-300 cursor-not-allowed font-mono'
-                                          : 'bg-white border-amber-300'
-                                      }`}
-                                      placeholder="—"
-                                      value={mefV[f.key] ?? null}
-                                      onChange={(val) => dispatch({ type: 'MEF_SET_OWN', cioIndId: ind.id, cioId, field: f.key, value: val })}
-                                      title={
-                                        isIndClosed
-                                          ? 'Показатель закрыт от ввода и согласования'
-                                          : isFormulaLocked
-                                          ? `Значение рассчитывается по формуле: ${cellFormula}`
-                                          : 'Значение МЭФ (доступно для редактирования МЭФ и Администратором)'
-                                      }
-                                    />
-                                    {isIndClosed ? (
-                                      <span className="text-[10px] text-red-600 font-medium flex items-center gap-0.5">
-                                        <Lock className="w-2.5 h-2.5" /> Закрыт
-                                      </span>
-                                    ) : isFormulaLocked ? (
-                                      <span className="text-[10px] text-blue-700 font-medium flex items-center gap-0.5 bg-blue-50 px-1 rounded border border-blue-200" title={`Формула: ${cellFormula}`}>
-                                        <Calculator className="w-2.5 h-2.5" /> Формула
-                                      </span>
-                                    ) : (
-                                      <>
-                                        {mefV[f.key] !== null && mefV.status === 'draft' && (
-                                          <Button size="sm" variant="outline" className="h-6 text-[10px] px-2 mt-1 text-blue-600 hover:text-blue-700" onClick={() => dispatch({ type: 'MEF_SEND_OWN', cioIndId: ind.id, cioId })} title="Сохранить значение МЭФ">
-                                            <Send className="h-3 w-3 mr-1" /> Сохранить
-                                          </Button>
-                                        )}
-                                        {mefV.status === 'sent' && (
-                                          <div className="flex flex-col items-center gap-1 mt-1">
-                                            <span className="text-[10px] text-amber-600 leading-tight">Отправлено</span>
-                                            <Button size="sm" variant="outline" className="h-6 text-[10px] px-2 text-red-500 hover:text-red-600" onClick={() => dispatch({ type: 'MEF_RECALL_OWN', cioIndId: ind.id, cioId })} title="Отозвать">
-                                              <Undo2 className="h-3 w-3 mr-1" /> Отозвать
+                                  <td className={`p-1.5 text-center ${f.key === 'v2026' || f.key === 'v2025' ? 'bg-amber-50/30' : fieldTint(f.key)}`}>
+                                    <div className="flex flex-col items-center gap-1">
+                                      <CellInput
+                                        disabled={isIndClosed || isFormulaLocked}
+                                        className={`h-8 w-[76px] px-1 font-medium ${isIndClosed
+                                            ? 'bg-slate-100 text-slate-400 border-slate-300 cursor-not-allowed'
+                                            : isFormulaLocked
+                                              ? 'bg-slate-100 text-slate-600 border-slate-300 cursor-not-allowed font-mono'
+                                              : 'bg-white border-amber-300'
+                                          }`}
+                                        placeholder="—"
+                                        value={mefV[f.key] ?? null}
+                                        onChange={(val) => dispatch({ type: 'MEF_SET_OWN', cioIndId: ind.id, cioId, field: f.key, value: val })}
+                                        title={
+                                          isIndClosed
+                                            ? 'Показатель закрыт от ввода и согласования'
+                                            : isFormulaLocked
+                                              ? `Значение рассчитывается по формуле: ${cellFormula}`
+                                              : 'Значение МЭФ (доступно для редактирования МЭФ и Администратором)'
+                                        }
+                                      />
+                                      {isIndClosed ? (
+                                        <span className="text-[10px] text-red-600 font-medium flex items-center gap-0.5">
+                                          <Lock className="w-2.5 h-2.5" /> Закрыт
+                                        </span>
+                                      ) : isFormulaLocked ? (
+                                        <span className="text-[10px] text-blue-700 font-medium flex items-center gap-0.5 bg-blue-50 px-1 rounded border border-blue-200" title={`Формула: ${cellFormula}`}>
+                                          <Calculator className="w-2.5 h-2.5" /> Формула
+                                        </span>
+                                      ) : (
+                                        <>
+                                          {mefV[f.key] !== null && mefV.status === 'draft' && (
+                                            <Button size="sm" variant="outline" className="h-6 text-[10px] px-2 mt-1 text-blue-600 hover:text-blue-700" onClick={() => dispatch({ type: 'MEF_SEND_OWN', cioIndId: ind.id, cioId })} title="Сохранить значение МЭФ">
+                                              <Send className="h-3 w-3 mr-1" /> Сохранить
                                             </Button>
-                                          </div>
-                                        )}
-                                        {mefV.status === 'approved' && (
-                                          <div className="flex flex-col items-center gap-1 mt-1">
-                                            <span className="text-[10px] text-green-600 flex items-center gap-0.5"><Lock className="w-3 h-3"/> Сохранено</span>
-                                            <Button size="sm" variant="outline" className="h-6 text-[10px] px-2 text-red-500 hover:text-red-600" onClick={() => dispatch({ type: 'MEF_RECALL_OWN', cioIndId: ind.id, cioId })} title="Отозвать">
-                                              <Undo2 className="h-3 w-3 mr-1" /> Отозвать
-                                            </Button>
-                                          </div>
-                                        )}
-                                      </>
-                                    )}
-                                  </div>
-                                </td>
-                              </Fragment>
-                            );
-                          })}
+                                          )}
+                                          {mefV.status === 'sent' && (
+                                            <div className="flex flex-col items-center gap-1 mt-1">
+                                              <span className="text-[10px] text-amber-600 leading-tight">Отправлено</span>
+                                              <Button size="sm" variant="outline" className="h-6 text-[10px] px-2 text-red-500 hover:text-red-600" onClick={() => dispatch({ type: 'MEF_RECALL_OWN', cioIndId: ind.id, cioId })} title="Отозвать">
+                                                <Undo2 className="h-3 w-3 mr-1" /> Отозвать
+                                              </Button>
+                                            </div>
+                                          )}
+                                          {mefV.status === 'approved' && (
+                                            <div className="flex flex-col items-center gap-1 mt-1">
+                                              <span className="text-[10px] text-green-600 flex items-center gap-0.5"><Lock className="w-3 h-3" /> Сохранено</span>
+                                              <Button size="sm" variant="outline" className="h-6 text-[10px] px-2 text-red-500 hover:text-red-600" onClick={() => dispatch({ type: 'MEF_RECALL_OWN', cioIndId: ind.id, cioId })} title="Отозвать">
+                                                <Undo2 className="h-3 w-3 mr-1" /> Отозвать
+                                              </Button>
+                                            </div>
+                                          )}
+                                        </>
+                                      )}
+                                    </div>
+                                  </td>
+                                </Fragment>
+                              );
+                            })}
                             {hasNote && noteColsCount > 0 && (
                               <>
                                 {approvers.includes('cio') && (

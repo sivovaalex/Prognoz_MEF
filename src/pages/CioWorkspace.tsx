@@ -22,7 +22,7 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
-import { CheckCircle2, Undo2, Send, Lock, Info, ChevronDown, ChevronRight, Calculator } from 'lucide-react';
+import { CheckCircle2, Undo2, Send, Lock, Info, ChevronDown, ChevronRight, Calculator, Flag } from 'lucide-react';
 
 const GROUP_HEAD: Record<string, string> = {
   report: 'bg-green-50/70',
@@ -258,7 +258,8 @@ function CioTerritoryIndicators({ block = 'mun', cioId, myOwnVisible, myFillable
                           const isIndClosed = !!ind.closed || (Array.isArray(ind.closedForOmsuIds) && ind.closedForOmsuIds.includes(omsu.id));
                           const cellFormula = getFormulaForField(ind, f.key);
                           const isFormulaLocked = !!cellFormula;
-                          const isOmsuLocked = !!omsuV?.lockedFields?.[f.key] || (!!omsuV?.lockedByMef && isInputField);
+                          const isOmsuHardLocked = !!omsuV?.hardLockedFields?.[f.key];
+                          const isOmsuLocked = isOmsuHardLocked || !!omsuV?.lockedFields?.[f.key] || (!!omsuV?.lockedByMef && isInputField);
                           const isCioHardLocked = !!v?.hardLockedFields?.[f.key];
                           const isCioLocked = isCioHardLocked || !!v?.lockedFields?.[f.key] || (!!v?.lockedByMef && isInputField);
 
@@ -271,13 +272,27 @@ function CioTerritoryIndicators({ block = 'mun', cioId, myOwnVisible, myFillable
                                     {isOmsuLocked ? (
                                       <div className="flex flex-col items-center justify-center gap-0.5">
                                         <div
-                                          className="flex items-center gap-1 font-semibold text-amber-950 bg-amber-50/90 px-2 py-1 rounded border border-amber-300 shadow-xs"
-                                          title="Значение установлено куратором МЭФ в Рабочем месте МЭФ с автосогласованием"
+                                          className={`flex items-center gap-1 font-semibold px-2 py-1 rounded border shadow-xs ${isOmsuHardLocked
+                                              ? 'text-blue-950 bg-blue-50/90 border-blue-300'
+                                              : 'text-emerald-950 bg-emerald-50/90 border-emerald-300'
+                                            }`}
+                                          title={
+                                            isOmsuHardLocked
+                                              ? 'Конечное утверждение МЭФ (нельзя отклонить из отчёта и изменять)'
+                                              : 'Первый этап утверждения (согласовано МЭФ)'
+                                          }
                                         >
-                                          <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                          <Flag
+                                            className={`w-3.5 h-3.5 shrink-0 ${isOmsuHardLocked
+                                                ? 'text-blue-600 fill-blue-600'
+                                                : 'text-emerald-600 fill-emerald-600'
+                                              }`}
+                                          />
                                           <span>{fmt(omsuV?.[f.key])}</span>
                                         </div>
-                                        <span className="text-[9px] text-amber-800 font-medium">Зафиксировано МЭФ</span>
+                                        <span className={`text-[9px] font-medium ${isOmsuHardLocked ? 'text-blue-800' : 'text-emerald-800'}`}>
+                                          {isOmsuHardLocked ? 'Утверждено (нельзя отклонить)' : 'Согласовано'}
+                                        </span>
                                       </div>
                                     ) : (
                                       <>
@@ -336,13 +351,27 @@ function CioTerritoryIndicators({ block = 'mun', cioId, myOwnVisible, myFillable
                                     ) : isCioLocked ? (
                                       <div className="flex flex-col items-center justify-center gap-0.5">
                                         <div
-                                          className="flex items-center gap-1 font-semibold text-blue-950 bg-blue-50/90 px-2 py-1 rounded border border-blue-300 shadow-xs"
-                                          title="Значение установлено куратором МЭФ в Рабочем месте МЭФ с автосогласованием. Редактирование ЦИО заблокировано"
+                                          className={`flex items-center gap-1 font-semibold px-2 py-1 rounded border shadow-xs ${isCioHardLocked
+                                              ? 'text-blue-950 bg-blue-50/90 border-blue-300'
+                                              : 'text-emerald-950 bg-emerald-50/90 border-emerald-300'
+                                            }`}
+                                          title={
+                                            isCioHardLocked
+                                              ? 'Конечное утверждение МЭФ (нельзя отклонить из отчёта и изменять)'
+                                              : 'Первый этап утверждения (согласовано МЭФ)'
+                                          }
                                         >
-                                          <Lock className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                          <Flag
+                                            className={`w-3.5 h-3.5 shrink-0 ${isCioHardLocked
+                                                ? 'text-blue-600 fill-blue-600'
+                                                : 'text-emerald-600 fill-emerald-600'
+                                              }`}
+                                          />
                                           <span>{v[f.key] ?? '—'}</span>
                                         </div>
-                                        <span className="text-[9px] text-blue-800 font-medium">{isCioHardLocked ? 'Утверждено МЭФ (нельзя отклонить)' : 'Заблокировано МЭФ'}</span>
+                                        <span className={`text-[9px] font-medium ${isCioHardLocked ? 'text-blue-800' : 'text-emerald-800'}`}>
+                                          {isCioHardLocked ? 'Утверждено (нельзя отклонить)' : 'Согласовано'}
+                                        </span>
                                       </div>
                                     ) : isInputField ? (
                                       <>
@@ -798,13 +827,27 @@ function CioOwnIndicatorsOld({ block = 'obl', myOwnVisible, myFillable, collapse
                           {isInputField && (v.hardLockedFields?.[f.key] || v.lockedByMef || v.lockedFields?.[f.key]) ? (
                             <div className="flex flex-col items-center justify-center gap-0.5">
                               <div
-                                className="flex items-center gap-1 font-semibold text-blue-950 bg-blue-50/90 px-2 py-1 rounded border border-blue-300 shadow-xs"
-                                title="Значение установлено куратором МЭФ при предсборе с автосогласованием. Редактирование ЦИО заблокировано"
+                                className={`flex items-center gap-1 font-semibold px-2 py-1 rounded border shadow-xs ${v.hardLockedFields?.[f.key]
+                                    ? 'text-blue-950 bg-blue-50/90 border-blue-300'
+                                    : 'text-emerald-950 bg-emerald-50/90 border-emerald-300'
+                                  }`}
+                                title={
+                                  v.hardLockedFields?.[f.key]
+                                    ? 'Конечное утверждение МЭФ (нельзя отклонить из отчёта и изменять)'
+                                    : 'Первый этап утверждения (согласовано МЭФ)'
+                                }
                               >
-                                <Lock className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                <Flag
+                                  className={`w-3.5 h-3.5 shrink-0 ${v.hardLockedFields?.[f.key]
+                                      ? 'text-blue-600 fill-blue-600'
+                                      : 'text-emerald-600 fill-emerald-600'
+                                    }`}
+                                />
                                 <span>{v[f.key] ?? '—'}</span>
                               </div>
-                              <span className="text-[9px] text-blue-800 font-medium">{v.hardLockedFields?.[f.key] ? 'Утверждено МЭФ (нельзя отклонить)' : 'Заблокировано МЭФ'}</span>
+                              <span className={`text-[9px] font-medium ${v.hardLockedFields?.[f.key] ? 'text-blue-800' : 'text-emerald-800'}`}>
+                                {v.hardLockedFields?.[f.key] ? 'Утверждено (нельзя отклонить)' : 'Согласовано'}
+                              </span>
                             </div>
                           ) : editable && isInputField ? (
                             <div className="flex flex-col items-center justify-center gap-1">

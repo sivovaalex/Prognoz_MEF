@@ -154,7 +154,7 @@ function reducer(state: AppState, a: Action): AppState {
   switch (a.type) {
     case 'OMSU_SET_VALUE': {
       const cur = state.omsuValues[a.munId][a.indId];
-      if (cur.status === 'approved' || cur.status === 'pending_cio' || cur.lockedFields?.[a.field]) return state;
+      if (cur.hardLockedFields?.[a.field] || cur.status === 'approved' || cur.status === 'pending_cio' || cur.lockedFields?.[a.field]) return state;
       const next = { ...cur, [a.field]: a.value, updatedAt: now(), comment: undefined };
 
       if (a.field === 'v2026') {
@@ -498,6 +498,7 @@ function reducer(state: AppState, a: Action): AppState {
         status: 'not_filled',
         updatedAt: null,
       };
+      if (cur.hardLockedFields?.[a.field]) return state;
       const nextLockedFields = { ...(cur.lockedFields || {}) };
       if (a.value === null || a.value === undefined || (typeof a.value === 'number' && isNaN(a.value))) {
         delete nextLockedFields[a.field];
@@ -558,6 +559,7 @@ function reducer(state: AppState, a: Action): AppState {
     case 'MEF_UNLOCK_OMSU_VALUE': {
       const cur = state.omsuValues[a.munId]?.[a.indId];
       if (!cur) return state;
+      if (a.field ? cur.hardLockedFields?.[a.field] : Object.values(cur.hardLockedFields || {}).some(Boolean)) return state;
       const nextLockedFields = { ...(cur.lockedFields || {}) };
       if (a.field) {
         delete nextLockedFields[a.field];
@@ -609,6 +611,7 @@ function reducer(state: AppState, a: Action): AppState {
         status: 'not_filled',
         updatedAt: null,
       };
+      if (cur.hardLockedFields?.[a.field]) return state;
       const nextLockedFields = { ...(cur.lockedFields || {}) };
       if (a.value === null || a.value === undefined || (typeof a.value === 'number' && isNaN(a.value))) {
         delete nextLockedFields[a.field];
@@ -673,6 +676,7 @@ function reducer(state: AppState, a: Action): AppState {
     case 'MEF_UNLOCK_CIO_TERR_VALUE': {
       const cur = state.cioTerritoryValues[a.cioId]?.[a.indId]?.[a.munId];
       if (!cur) return state;
+      if (a.field ? cur.hardLockedFields?.[a.field] : Object.values(cur.hardLockedFields || {}).some(Boolean)) return state;
       const nextLockedFields = { ...(cur.lockedFields || {}) };
       if (a.field) {
         delete nextLockedFields[a.field];
@@ -728,6 +732,7 @@ function reducer(state: AppState, a: Action): AppState {
         status: 'not_filled',
         updatedAt: null,
       };
+      if (cur.hardLockedFields?.[a.field]) return state;
       const next = {
         ...cur,
         [a.field]: a.value,
@@ -772,6 +777,7 @@ function reducer(state: AppState, a: Action): AppState {
     case 'MEF_UNLOCK_CIO_OWN_VALUE': {
       const cur = state.cioValues[a.cioIndId]?.[a.cioId];
       if (!cur) return state;
+      if (a.field ? cur.hardLockedFields?.[a.field] : Object.values(cur.hardLockedFields || {}).some(Boolean)) return state;
       const nextLockedFields = { ...(cur.lockedFields || {}) };
       if (a.field) {
         delete nextLockedFields[a.field];
@@ -832,6 +838,7 @@ function reducer(state: AppState, a: Action): AppState {
         history: [...state.history, { at: now(), actor: 'Куратор МЭФ', action: `Установлены параметры сбора: период «${a.period ?? state.campaign.period}», запуск ${a.startDate}` }],
       };
     case 'MASS_INDICATOR_LOCK': {
+      if (a.action === 'approve' && state.campaign.status === 'completed') return state;
       const ind = state.indicators.find((i) => i.id === a.indId);
       const indNum = ind?.num || a.indId;
       const indName = ind?.name || '';
@@ -839,8 +846,8 @@ function reducer(state: AppState, a: Action): AppState {
         a.action === 'hard_approve'
           ? 'Утверждено (нельзя отклонить из отчёта)'
           : a.action === 'approve'
-            ? 'Утверждено'
-            : 'Отменено утверждение';
+            ? 'Согласовано'
+            : 'Отменено согласование / утверждение';
 
       if (a.source === 'omsu') {
         const nextOmsuValues = { ...state.omsuValues };
@@ -881,8 +888,6 @@ function reducer(state: AppState, a: Action): AppState {
               nextLockedFields[f] = true;
               if (isHard) {
                 nextHardLockedFields[f] = true;
-              } else {
-                delete nextHardLockedFields[f];
               }
             });
             nextOmsuValues[munId] = {
@@ -966,8 +971,6 @@ function reducer(state: AppState, a: Action): AppState {
               nextLockedFields[f] = true;
               if (isHard) {
                 nextHardLockedFields[f] = true;
-              } else {
-                delete nextHardLockedFields[f];
               }
             });
             terrMap[munId] = {
@@ -1017,7 +1020,6 @@ function reducer(state: AppState, a: Action): AppState {
           a.fieldKeys.forEach((f) => {
             ownLockedFields[f] = true;
             if (isHard) ownHardLockedFields[f] = true;
-            else delete ownHardLockedFields[f];
           });
           nextCioValues[a.indId] = {
             ...(nextCioValues[a.indId] || {}),
@@ -1310,7 +1312,7 @@ function reducer(state: AppState, a: Action): AppState {
       };
     case 'CIO_TERR_SET_VALUE': {
       const cur = state.cioTerritoryValues[a.cioId]?.[a.indId]?.[a.munId];
-      if (cur?.lockedFields?.[a.field]) return state;
+      if (cur?.hardLockedFields?.[a.field] || cur?.lockedFields?.[a.field]) return state;
       const base0 = cur ?? { ...emptyValueFields(), status: 'not_filled' as const, updatedAt: null };
       const next = { ...base0, [a.field]: a.value, updatedAt: now(), comment: undefined };
       if (a.field === 'v2026') {
